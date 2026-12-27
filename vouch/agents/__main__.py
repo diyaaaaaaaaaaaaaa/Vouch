@@ -7,13 +7,27 @@ from pathlib import Path
 
 import httpx
 
-from vouch.agents.brain import AiLimit, AiUnavailable, LiveBrain, Memory, ReplayBrain
+from vouch.agents.brain import (
+    AiDailyLimit,
+    AiLimit,
+    AiUnavailable,
+    LiveBrain,
+    Memory,
+    ReplayBrain,
+)
 from vouch.agents.loop import LIMIT_WAITS, Agent, run_forever
 from vouch.client.local import agent_client, client_folder
 from vouch.hub.config import ROOT, load_settings
 
 EXIT_AI_LIMIT = 3
 EXIT_AI_UNAVAILABLE = 4
+EXIT_AI_DAILY_LIMIT = 5
+
+
+def exit_code(error: AiUnavailable) -> int:
+    if isinstance(error, AiDailyLimit):
+        return EXIT_AI_DAILY_LIMIT
+    return EXIT_AI_LIMIT if isinstance(error, AiLimit) else EXIT_AI_UNAVAILABLE
 
 
 def replay_folder() -> Path:
@@ -49,8 +63,9 @@ def main() -> None:
         client = agent_client(settings.data_dir, http, args.name)
         run_forever(Agent(args.name, client, brain, limit_waits=limit_waits()))
     except AiUnavailable as error:
-        print(f"{args.name}: stopping: {error}", flush=True)
-        sys.exit(EXIT_AI_LIMIT if isinstance(error, AiLimit) else EXIT_AI_UNAVAILABLE)
+        daily = "the daily free limit is used up: " if isinstance(error, AiDailyLimit) else ""
+        print(f"{args.name}: stopping: {daily}{error}", flush=True)
+        sys.exit(exit_code(error))
     except KeyboardInterrupt:
         pass
 

@@ -38,6 +38,7 @@ def seed(settings: Settings, http: httpx.Client) -> None:
     """Register five agents and let them earn their first reputation on probation tasks."""
     if http.get("/agents").json()["agents"]:
         sys.exit("Already seeded. Stop the hub, then: python -m vouch.demo reset")
+    operate(settings, http, "/control/mode", {"mode": "scripted"})
     clients = []
     for name, skill, owner_name in ROSTER:
         owner = OwnerClient(load_key(settings.data_dir, f"owner-{name}"), http, owner_name)
@@ -71,6 +72,7 @@ def worker(settings: Settings, http: httpx.Client, name: str, task_id: str) -> N
 
 def run(settings: Settings, http: httpx.Client, case_id: str) -> None:
     """Create a task and start the five scripted agents as separate processes."""
+    operate(settings, http, "/control/mode", {"mode": "scripted"})
     task_id = operate(settings, http, "/tasks", {"case_id": case_id})["task_id"]
     print(f"Task {task_id} created. Starting five scripted agents (not AI)...")
     workers = [

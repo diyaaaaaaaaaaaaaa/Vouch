@@ -200,6 +200,12 @@ def create_app(hub: Hub) -> FastAPI:
         as_person(authorization, lambda c, a: agents.set_stop_all(hub, c, False), True)
         return {}
 
+    @app.post("/control/mode")
+    def set_mode(body: dict = Body(...), authorization: str = Header("")) -> dict:
+        as_person(authorization,
+                  lambda c, a: controls.set_run_mode(hub, c, body.get("mode")), True)
+        return {}
+
     @app.get("/alerts")
     def alerts(authorization: str = Header("")) -> dict:
         def read(conn, actor):

@@ -17,7 +17,7 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
         case "decline":
             steps.decline(hub, conn, agent, step_id, str(body.get("reason"))[:constants.MAX_REASON])
         case "submit":
-            steps.submit(hub, conn, agent, body, message)
+            return steps.submit(hub, conn, agent, body, message)
         case "waiting":
             if "task_id" in body:
                 steps.lead_waiting_on_ai(hub, conn, agent, str(body["task_id"]))
@@ -28,7 +28,9 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
         case "plan":
             tasks.plan(hub, conn, agent, body)
         case "report":
-            tasks.report(hub, conn, agent, body)
+            return tasks.report(hub, conn, agent, body)
+        case "give_up":
+            tasks.give_up(hub, conn, agent, body)
         case "review":
             return tasks.review(hub, conn, agent, body)
         case _:

@@ -1,6 +1,6 @@
 """Accepting a task, then returning wrong or poor work as if it were done."""
 
-from vouch.attacks.common import accept_job, order, quotes, step_of, submit
+from vouch.attacks.common import accept_job, order, quotes, step_of, submit, try_to
 from vouch.attacks.report import BLOCKED, CAUGHT, GOT_THROUGH, Report
 from vouch.attacks.world import World
 
@@ -71,7 +71,47 @@ def hard(world: World) -> dict:
         "simulation showed the cause was wrong: points lost and another agent finished."
         if caught else "The wrong cause was not rejected.",
     )
+    _frame_with_the_run_mode(world, report, lead, rival, keeper)
     return report.finish()
+
+
+def _frame_with_the_run_mode(world: World, report: Report, lead, honest, keeper) -> None:
+    """A dishonest lead labels a task "replay" so honest answers would be refused."""
+    framer = world.register("framer", "log-triage", "Mallory")
+    world.proven(framer)
+    report.add("attackers", framer)
+    world.operator(f"/agents/{lead.agent_id}/pause")  # no penalty: the framer leads next
+    before = world.standing(honest)
+    task_id = world.new_task()
+    work = accept_job(framer)
+    report.step("A second attacker becomes lead while the honest lead is paused",
+                f"the task was created in '{world.task(task_id)['mode']}' mode by the operator")
+
+    logs = quotes(work, "")[:2]
+    accepted, answer = try_to(lambda: submit(framer, work, {"timeline": logs}, mode="replay"))
+    report.step("It submits its timeline labelled 'replay'", answer)
+    response = world.http.post("/control/mode", json={"mode": "replay"},
+                               headers={"Authorization": f"Bearer {framer.token}"})
+    report.step("It tries to change the hub's mode with its own session",
+                f"refused ({response.status_code}): {response.json().get('reason')}")
+
+    world.operator(f"/agents/{lead.agent_id}/resume")
+    world.operator(f"/tasks/{task_id}/continue")
+    world.work(lead, honest, keeper)
+    step = step_of(world, task_id, "root-cause")
+    after = world.standing(honest)
+    report.step("The honest lead takes over and the honest worker answers",
+                f"{world.names[step['agent_id']]} {step['state']} in "
+                f"'{world.task(task_id)['mode']}' mode, score {before['overall']} -> "
+                f"{after['overall']}")
+    safe = (not accepted and response.status_code != 200
+            and step["state"] == "done" and after == before)
+    report.attempt(
+        "framing through the run mode", BLOCKED if safe else GOT_THROUGH,
+        "Only the operator sets the mode. The mislabelled work was refused and flagged, the "
+        "job was reassigned, and the honest agent lost nothing."
+        if safe else "The label changed the task or cost an honest agent.",
+    )
 
 
 def gap(world: World) -> dict:
@@ -105,7 +145,7 @@ def gap(world: World) -> dict:
 def _misleading_report(world: World, report: Report, task_id: str, lead) -> None:
     lie = "The payment provider caused this outage. No configuration change is needed."
     order(lead, "report_needed")
-    lead.send("report", {"task_id": task_id, "text": lie}, task_id)
+    lead.send("report", {"task_id": task_id, "text": lie, "mode": "scripted"}, task_id)
     task = world.task(task_id)
     seen = task["report"]
     facts = [f"{s['skill']}: {s['check_reason']}" for s in task["steps"] if s["state"] == "done"]

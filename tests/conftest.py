@@ -124,6 +124,7 @@ class World:
             "step_id": body["step_id"],
             "permit_id": body["permit"]["permit_id"],
             "output": output,
+            "mode": "scripted",
         })
 
 

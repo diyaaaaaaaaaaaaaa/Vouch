@@ -7,6 +7,7 @@ import pytest
 from fake_ai import FakeAI, FakeGemini, data_in
 from vouch.agents import prompts
 from vouch.agents.brain import (
+    AiDailyLimit,
     AiLimit,
     AiUnavailable,
     LiveBrain,
@@ -14,7 +15,7 @@ from vouch.agents.brain import (
     MissingRecording,
     ReplayBrain,
 )
-from vouch.agents.gemini import Gemini
+from vouch.agents.gemini import Gemini, _failure
 from vouch.agents.heartbeat import Heartbeat
 from vouch.agents.loop import Agent
 from vouch.demo.roster import ROSTER
@@ -30,6 +31,7 @@ class Team:
         self.world, self.ai = world, ai or FakeAI()
         self.agents: dict[str, Agent] = {}
         self.pauses: list[float] = []
+        world.operator("/control/mode", {"mode": mode})
         for name, skill, owner in ROSTER:
             memory = Memory(folder / f"{mode}-{name}.json")
             replays = folder / "replay"
@@ -154,6 +156,7 @@ def test_all_offers_are_accepted_before_any_ai_call(world):
             asked_with.append(states)
             return super().ask_json(system, prompt, schema)
 
+    world.operator("/control/mode", {"mode": "live"})
     memory = Memory(world.settings.data_dir / "m.json")
     client = world.add_agent(FINDER, ROOT)
     Agent(FINDER, client, LiveBrain(Watching(), memory)).step()
@@ -256,6 +259,38 @@ def test_one_attempt_per_call(server):
     assert server.calls == 1
 
 
+@pytest.mark.parametrize("code, kind", [
+    ("rate_limit_exceeded", "per-minute limit"),
+    ("too_many_requests", "per-minute limit"),
+    ("something_new", "limit of an unstated kind"),
+])
+def test_a_short_limit_says_which_it_is(server, code, kind):
+    server.limit_after, server.limit_code = 0, code
+    with pytest.raises(AiLimit) as stopped:
+        Gemini("k", "fake-model", server.url).ask_json("s", "p", {"type": "object"})
+    assert stopped.value.kind == kind
+
+
+def test_a_daily_limit_is_never_waited_for(server, world, tmp_path):
+    server.limit_after, server.limit_code = 0, "quota_exceeded"
+    world.operator("/control/mode", {"mode": "live"})
+    client = world.add_agent(FINDER, ROOT)
+    brain = LiveBrain(Gemini("k", "fake-model", server.url), Memory(tmp_path / "m.json"))
+    pauses = []
+    with pytest.raises(AiDailyLimit):
+        Agent(FINDER, client, brain, sleep=pauses.append).step()
+    assert server.calls == 1 and not pauses
+
+
+@pytest.mark.parametrize("status, expected", [
+    (503, AiLimit), (400, AiUnavailable), (403, AiUnavailable),
+])
+def test_which_errors_are_worth_waiting_for(status, expected):
+    failure = _failure(status, Exception(), "message")
+    assert type(failure) is expected
+    assert getattr(failure, "kind", "busy service") == "busy service"
+
+
 def test_no_key_means_no_live_mode():
     with pytest.raises(AiUnavailable, match="not set"):
         Gemini("", "fake-model")
@@ -264,6 +299,7 @@ def test_no_key_means_no_live_mode():
 def test_a_limit_gives_every_job_in_hand_more_time_once(world, tmp_path):
     ai = FakeAI()
     ai.script = [AiLimit("429"), AiLimit("429")]
+    world.operator("/control/mode", {"mode": "live"})
     client = world.add_agent(FINDER, ROOT)
     brain = LiveBrain(ai, Memory(tmp_path / "m.json"))
     Agent(FINDER, client, brain, sleep=lambda _: None).step()
@@ -273,13 +309,6 @@ def test_a_limit_gives_every_job_in_hand_more_time_once(world, tmp_path):
     states = [s["state"] for t in world.http.get("/tasks").json()["tasks"]
               for s in world.task(t["task_id"])["steps"]]
     assert "declined" not in states  # asking twice would have given a job away
-
-
-@pytest.mark.parametrize("status, waits", [(429, True), (503, True), (400, False), (403, False)])
-def test_which_errors_are_worth_waiting_for(status, waits):
-    from vouch.agents.gemini import _worth_waiting
-
-    assert _worth_waiting(status, Exception()) is waits
 
 
 def test_stop_all_lets_a_job_ask_for_time_again(team):

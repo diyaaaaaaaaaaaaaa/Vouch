@@ -45,7 +45,11 @@ def handle(client: AgentClient, order: dict) -> None:
     body, task_id = order["body"], order["task_id"]
     match order["type"]:
         case "offer":
-            client.send("accept", {"step_id": body["step_id"]}, task_id)
+            if body.get("mode") in (None, "scripted"):
+                client.send("accept", {"step_id": body["step_id"]}, task_id)
+            else:
+                reason = "scripted workers only take scripted tasks"
+                client.send("decline", {"step_id": body["step_id"], "reason": reason}, task_id)
         case "work":
             output = solve(body["skill"], body["contract"]["inputs"])
             client.send("submit", {

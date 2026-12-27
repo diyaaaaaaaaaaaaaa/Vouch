@@ -175,6 +175,7 @@ def test_a_crash_leaves_nothing_half_saved(seeded, monkeypatch):
         "step_id": work["body"]["step_id"],
         "permit_id": work["body"]["permit"]["permit_id"],
         "output": ANSWER,
+        "mode": "scripted",
     })
 
     def crash(*args, **kwargs):

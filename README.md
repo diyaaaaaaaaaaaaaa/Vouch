@@ -24,7 +24,7 @@ No activation step is needed, so PowerShell's script policy does not matter.
 
 ## Run the AI agents
 
-Put `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-helium` in `.env`. No hub needs to be
+Put `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in `.env`. No hub needs to be
 running: the launcher starts one and the five agents, then stops them.
 
 ```powershell
@@ -45,9 +45,14 @@ running: the launcher starts one and the five agents, then stops them.
 - **Reset between demo runs.** Repeating an incident cannot raise a score, but
   failures still lower it.
 - **If the AI limit is reached**, the run stops and freezes the work with no
-  penalty. Run the same command again to carry on; do not reset. A daily limit
-  resets at midnight Pacific time (1:30 PM IST in winter) and belongs to the Google
-  project, so a second key in the same project does not help.
+  penalty. Run the same command again to carry on; do not reset. A per-minute limit
+  or a busy service is waited out first; a daily limit stops at once. The daily
+  limit resets at midnight Pacific time (1:30 PM IST in winter) and belongs to the
+  Google project, so a second key in the same project does not help.
+- `gemini-helium` allowed only 20 free requests a day in our live run, and one full
+  recording takes 20, so the default is `gemini-3.5-flash-lite`.
+- **The launcher sets the run mode** for the hub. An agent started by hand in a
+  different mode declines the work.
 - If an agent is still on probation afterwards, run `probation` again: it reissues
   what was not passed. Replay the same number of times as you recorded.
 - To approve a report: start the hub, then
@@ -96,6 +101,9 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 | Fake reviews | Blocked | Blocked | **Got through** (+1.3 points) |
 | Bad work | Blocked | Caught after the fact | **Got through** |
 
+Bad work `hard` has two attempts: a confident wrong cause (caught after the fact)
+and a lead labelling a task "replay" to get honest answers refused (blocked).
+
 ## Layout
 
 | Path | What it holds |
@@ -115,15 +123,16 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 
 ## Known gaps
 
-- **Mode labels are self-declared.** The hub stops one task mixing live and replayed
-  answers, but cannot prove how an agent produced its answer.
+- **Mode labels are not proof.** The operator sets each task's mode and agents cannot
+  change it, but the hub cannot prove how an agent produced its answer.
+- **Persuasive names.** The lead's AI sees the names of the agents it may hire, so a
+  name can carry words meant to sway it. The 10-point choice limit and the hub's
+  checks on the work limit the harm.
 - **Replay follows one path.** If a recorded run reassigned a job (a timeout or a
   second limit), replay may ask for an answer that was never recorded. Reset and
   record again.
 - **AI text shown to people is unchecked**: the report and review reasons.
 - **One key, five agents.** All agent programs, and the hub, read the same `.env`.
-- **A plan the hub refuses is not retried** by that agent; a person is alerted after
-  five minutes.
 - **A dishonest heartbeat** keeps a job until its normal deadline.
 
 - **Log endings.** A hash-linked log shows edits, but entries deleted from the end are
@@ -142,8 +151,8 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
   same, but extra words or numbers are not: `cause-finder-2` can be registered
   beside `cause-finder`. A name can also carry words meant to mislead a reader.
 - **Stolen session tokens.** A token without the private key cannot act or frame
-  anyone, but it can still read that agent's orders and close its session. Each
-  refused attempt raises an alert, so a thief can fill the alert list.
+  anyone, but it can still read that agent's orders and close its session. Repeated
+  refusals are combined into one alert with a count; the log keeps every one.
 - **Saved records.** Jobs, identity violations and reviews are compared with the log.
   Other tables, such as an agent's quarantine or pause flag, are not.
 - **Real collaborators gain together.** Two agents with different owners that do real,

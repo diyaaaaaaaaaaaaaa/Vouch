@@ -23,5 +23,6 @@ MAX_REASON = 300  # a choice, a decline or a review
 MAX_LOGGED_PATH = 200
 MAX_BODY_BYTES = 64 * 1024
 
-# How an answer was produced. Self-declared by the agent that signs it.
+# How answers are produced. The operator sets it; each task keeps the one it was born with.
 MODES = ("live", "replay", "scripted")
+DEFAULT_MODE = "scripted"  # until the operator says otherwise

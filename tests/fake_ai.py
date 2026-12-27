@@ -64,6 +64,7 @@ class FakeGemini:
     def __init__(self) -> None:
         self.limit_after: int | None = None  # calls before it starts answering 429
         self.calls = 0
+        self.limit_code = "rate_limit_exceeded"  # Google's name for the per-minute limit
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -71,7 +72,7 @@ class FakeGemini:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 fake.calls += 1
                 if fake.limit_after is not None and fake.calls > fake.limit_after:
-                    self.reply(429, {"error": {"code": "quota_exceeded", "message": "used up"}})
+                    self.reply(429, {"error": {"code": fake.limit_code, "message": "used up"}})
                     return
                 text = json.dumps(answer(body["input"]))
                 self.reply(200, {

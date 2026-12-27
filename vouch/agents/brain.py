@@ -14,7 +14,15 @@ class AiUnavailable(Exception):
 
 
 class AiLimit(AiUnavailable):
-    """The free limit was hit, or the service is busy. Waiting may help."""
+    """A short limit was hit, or the service is busy. Waiting may help."""
+
+    def __init__(self, message: str, kind: str = "limit or busy service") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+class AiDailyLimit(AiUnavailable):
+    """The day's free requests are used up. Waiting a few seconds cannot help."""
 
 
 class MissingRecording(AiUnavailable):
@@ -42,6 +50,10 @@ class Memory:
     def number(self, key: str) -> int:
         self._pending.add(key)
         return self.asked.get(key, 0) + 1
+
+    def discard(self) -> None:
+        """The answer was refused: asking again is the same question number."""
+        self._pending.clear()
 
     def sent(self) -> None:
         """Only answers that reached the hub are counted."""

@@ -15,7 +15,7 @@ import time
 
 import httpx
 
-from vouch.agents.__main__ import EXIT_AI_LIMIT
+from vouch.agents.__main__ import EXIT_AI_DAILY_LIMIT, EXIT_AI_LIMIT
 from vouch.client.agent_client import HubRefused, read_reply
 from vouch.client.local import client_folder, load_key, operator_post
 from vouch.client.owner import OwnerClient
@@ -112,10 +112,11 @@ def probation_done(network: Network) -> bool:
     return {a["profile"]["agent_id"] for a in network.agents().values()} <= started
 
 
-def checkout_task(network: Network) -> str:
-    """Carries on an unfinished task rather than starting another."""
+def checkout_task(network: Network, mode: str) -> str:
+    """Carries on an unfinished task of this mode rather than starting another."""
     unfinished = [t for t in network.tasks(False)
-                  if t["case_id"] == "checkout" and t["state"] not in FINISHED]
+                  if t["case_id"] == "checkout" and t["state"] not in FINISHED
+                  and t["mode"] in (None, mode)]
     if not unfinished:
         return network.operate("/tasks", {"case_id": "checkout"})["task_id"]
     task = unfinished[-1]
@@ -162,7 +163,8 @@ def freeze(network: Network, why: int) -> None:
     """Stop all: nothing expires and nobody is penalised until the next run."""
     network.operate("/control/stop-all")
     (client_folder(network.settings.data_dir) / "frozen").write_text("yes", encoding="utf-8")
-    cause = {EXIT_AI_LIMIT: "the free AI limit was reached, or the service stayed busy",
+    cause = {EXIT_AI_LIMIT: "the per-minute AI limit or a busy service did not clear",
+             EXIT_AI_DAILY_LIMIT: "the daily free AI limit is used up (resets at midnight Pacific)",
              -1: "it was interrupted or took too long"}
     print(f"\nSTOPPED: {cause.get(why, 'an agent stopped; see its message above')}.")
     print("Work is frozen with no penalty. Run the same command again to carry on.")
@@ -200,6 +202,7 @@ def show_task(network: Network, task_id: str) -> None:
 
 
 def run_stage(network: Network, stage: str, mode: str, record: bool) -> int:
+    network.operate("/control/mode", {"mode": mode})  # before any task is created
     network.register_roster()
     unfreeze(network)
     task_id = ""
@@ -209,7 +212,7 @@ def run_stage(network: Network, stage: str, mode: str, record: bool) -> int:
         def done() -> bool:
             return probation_done(network)
     else:
-        task_id = checkout_task(network)
+        task_id = checkout_task(network, mode)
 
         def done() -> bool:
             state = network.get(f"/tasks/{task_id}")["state"]

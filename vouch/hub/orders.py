@@ -31,7 +31,8 @@ def orders_for(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> list[d
 
 
 def _step_order(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> dict:
-    body = {"step_id": step["step_id"], "skill": step["skill"]}
+    mode = store.get_task(conn, step["task_id"])["mode"]
+    body = {"step_id": step["step_id"], "skill": step["skill"], "mode": mode}
     if step["state"] == "offered":
         return hub.signed_order(step["agent_id"], "offer", step["task_id"], body)
     permit = json.loads(step["permit"])
@@ -53,8 +54,9 @@ def _listed_fields(hub: Hub, step: sqlite3.Row) -> dict:
 
 def _lead_order(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row) -> dict:
     task_id = task["task_id"]
+    common = {"task_id": task_id, "mode": task["mode"], "round": task["lead_round"]}
     if task["state"] == "planning":
-        body = {"task_id": task_id, "skills": steps.needed_skills(hub, conn, task_id)}
+        body = common | {"skills": steps.needed_skills(hub, conn, task_id)}
         return hub.signed_order(task["lead_id"], "plan_needed", task_id, body)
     findings = [
         {"skill": step["skill"], "output": _listed_fields(hub, step), "check": step["check_reason"]}
@@ -68,5 +70,5 @@ def _lead_order(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row) -> dict:
         if step["check_outcome"] and step["hired_by"]
         and store.current_id(conn, step["hired_by"]) == task["lead_id"]  # only its hirer reviews
     ]
-    body = {"task_id": task_id, "findings": findings, "jobs": jobs}
+    body = common | {"findings": findings, "jobs": jobs}
     return hub.signed_order(task["lead_id"], "report_needed", task_id, body)

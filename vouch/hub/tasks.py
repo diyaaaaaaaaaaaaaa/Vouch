@@ -19,9 +19,10 @@ def _insert_task(
 ) -> str:
     task_id = new_id("task")
     conn.execute(
-        "INSERT INTO tasks (task_id, task_type, case_id, state, lead_id, probation, created_ms)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (task_id, hub.task_type_name, case_id, state, lead, int(probation), hub.clock()),
+        "INSERT INTO tasks (task_id, task_type, case_id, state, lead_id, probation, created_ms,"
+        " mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (task_id, hub.task_type_name, case_id, state, lead, int(probation), hub.clock(),
+         controls.run_mode(conn)),
     )
     return task_id
 
@@ -99,13 +100,25 @@ def plan(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> 
     update(conn, "tasks", "task_id", task["task_id"], state="working", lead_deadline_ms=None)
 
 
-def report(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> None:
+def report(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> Reply:
     task = _led_task(conn, agent, str(body.get("task_id")), "reporting")
     text = _text(body.get("text"), "report", constants.MAX_TEXT)
-    steps.record_mode(conn, task["task_id"], body.get("mode"))
+    if steps.wrong_mode(task, body.get("mode")):
+        return steps.flag_wrong_mode(hub, conn, agent["agent_id"], task, body.get("mode"))
     update(conn, "tasks", "task_id", task["task_id"], report=text, state="approval",
            lead_deadline_ms=None)
     hub.log(conn, agent["agent_id"], "report", "final report written", {"task_id": task["task_id"]})
+    return Reply()
+
+
+def give_up(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> None:
+    """A lead whose plan or report keeps being refused hands the task to a person."""
+    task = store.get_task(conn, str(body.get("task_id")))
+    waiting = {"planning": "plan", "reporting": "report"}
+    if not task or task["lead_id"] != agent["agent_id"] or task["state"] not in waiting:
+        raise Refused("you are not planning or reporting on that task", 404)
+    steps.needs_person(hub, conn, task["task_id"],
+                       f"the lead's {waiting[task['state']]} was refused twice")
 
 
 def decide(hub: Hub, conn: sqlite3.Connection, task_id: str, approved: bool) -> None:

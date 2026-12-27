@@ -84,7 +84,7 @@ def test_owners_control_only_their_own_agents(world):
 
 
 @pytest.mark.parametrize(
-    "path", ["/control/stop-all", "/control/resume-all", "/tasks", "/probation/x",
+    "path", ["/control/stop-all", "/control/resume-all", "/control/mode", "/tasks", "/probation/x",
              "/agents/x/release", "/owners/x/allow", "/tasks/x/approve"]
 )
 def test_operator_only_actions(world, path):

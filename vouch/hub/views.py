@@ -76,7 +76,8 @@ def all_agents(conn: sqlite3.Connection) -> list[dict]:
 
 def all_tasks(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
-        "SELECT task_id, case_id, state, lead_id, probation, created_ms FROM tasks ORDER BY rowid"
+        "SELECT task_id, case_id, state, lead_id, probation, created_ms, mode"
+        " FROM tasks ORDER BY rowid"
     )
     return [dict(row) for row in rows]
 
@@ -102,7 +103,7 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
         "state": task["state"],
         "lead_id": task["lead_id"],
         "probation": bool(task["probation"]),
-        "mode": task["mode"],  # live, replay, scripted, or nothing declared
+        "mode": task["mode"],  # live, replay or scripted, fixed at creation
         "reviews": reviews_of(conn, "s.task_id = ?", task_id),
         # Written by the lead and checked by nobody, so it is labelled as such.
         "report": {"text": task["report"], "verified": False} if task["report"] else None,

@@ -62,6 +62,15 @@ def test_record_stop_at_the_limit_carry_on_then_replay(machine, monkeypatch):
     assert server.calls == calls  # not one call
 
 
+def test_a_daily_limit_stops_at_once(machine, monkeypatch):
+    monkeypatch.setenv("VOUCH_LIMIT_WAITS", "600")  # waiting at all would time the test out
+    server, _, _, run = machine
+    server.limit_after, server.limit_code = 0, "quota_exceeded"
+    stopped = run("vouch.run", "probation", "--mode", "live", code=1)
+    assert "daily free AI limit is used up" in stopped and "waiting" not in stopped
+    assert "fake-key" not in stopped
+
+
 def test_a_run_needs_a_mode(machine):
     *_, run = machine
     run("vouch.run", "probation", code=2)

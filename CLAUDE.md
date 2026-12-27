@@ -329,7 +329,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
 - `vouch/agents/` are the five AI agent programs; `vouch/run.py` starts the hub and
   agents for one stage (`probation` or `checkout`). Agents never import the
   simulation or the answers; they share only `vouch/incidents/limits.py`.
-- Model `gemini-helium`, set in `.env`. `store=False`. One attempt per call: no
+- Model `gemini-3.5-flash-lite` by default, set in `.env` (`gemini-helium` allows
+  only 20 free requests a day; one recording takes 20). `store=False`. One attempt per call: no
   hidden SDK retries.
 - The user runs the recording command and every live call. Never print, log or
   record the key. Automated tests use a fake server and a fake key only.
@@ -340,14 +341,24 @@ from a clean seeded state. Levels: basic / hard / known gap.
 - All offers are accepted before any AI call.
 - A heartbeat runs while waiting for the AI. A working job with no heartbeat for
   60 s is timed out (one retry, then not delivered). A live agent keeps its full time.
-- On a limit or busy service: one extension per job held (and for the lead), wait
+- A daily limit (`quota_exceeded`) stops at once. Every message says which it is:
+  per-minute limit, daily limit or busy service.
+- On a per-minute limit or busy service: one extension per job held (and for the lead), wait
   20, 40, 60 s, then stop. The launcher then does stop-all, so nothing is penalised;
   running the same command again carries on. Stop-all resume and hub start restart
   deadlines and extensions.
 - The lead's report answer includes one review (-100 to 100, short reason) per
   agent it hired. Reviews are shown in task and agent data, never sent to agents.
-- Submits and reports carry a mode (live, replay, scripted). One task cannot mix
-  modes. The label is declared by the agent.
+- Run modes (live, replay, scripted): only the operator sets the mode
+  (`POST /control/mode`; the launcher, demo and attacks do). Each task keeps the
+  mode it was created with. Offers and orders carry it, and an agent in another mode
+  declines with no penalty. A submission or report labelled otherwise is refused and
+  flagged, and the job reassigned with no penalty.
+- A plan or report counts as answered only when the hub accepts it. Refused: once
+  more with fresh facts, then the task needs a person. `plan_needed` and
+  `report_needed` carry a round number.
+- Repeated alerts with the same agent and reason are one alert with a count.
+- Database changes are added columns only (`ADDED_COLUMNS` in `vouch/hub/db.py`).
 - Scripted workers are the fallback only if the user chooses it, labelled not AI.
 - Reset between demo runs: repeating an incident cannot raise a score, but failures
   still lower it.

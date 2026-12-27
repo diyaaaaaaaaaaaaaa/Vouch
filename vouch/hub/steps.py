@@ -8,7 +8,7 @@ from vouch.core.contracts import CheckOutcome, CheckResult, TaskContract, valida
 from vouch.core.reputation.standing import JobOutcome, final_outcome
 from vouch.hub import constants, controls, discovery, settle, store
 from vouch.hub.db import update
-from vouch.hub.state import Hub, Refused, new_id
+from vouch.hub.state import Hub, Refused, Reply, new_id
 
 OPEN_STATES = ("waiting", "offered", "working", "submitted")
 ACTIVE_TASK_STATES = ("triage", "planning", "working", "reporting")
@@ -135,36 +135,52 @@ def heartbeat(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
     )
 
 
-def record_mode(conn: sqlite3.Connection, task_id: str, mode: object) -> str | None:
-    """One task is never a mix of live and recorded answers. No label sets nothing."""
-    if mode is None:
-        return None
-    if mode not in constants.MODES:
-        raise Refused(f"mode must be one of {', '.join(constants.MODES)}", 400)
-    task = store.get_task(conn, task_id)
-    if task["mode"] and task["mode"] != mode:
-        raise Refused(f"this task is being run in '{task['mode']}' mode, not '{mode}'", 409)
-    update(conn, "tasks", "task_id", task_id, mode=mode)
-    return mode
+def wrong_mode(task: sqlite3.Row, mode: object) -> bool:
+    """A task saved before tasks had modes accepts any."""
+    return bool(task["mode"]) and mode != task["mode"]
+
+
+def flag_wrong_mode(
+    hub: Hub, conn: sqlite3.Connection, agent_id: str, task: sqlite3.Row, mode: object
+) -> Reply:
+    """Returned, not raised, so the alert and any reassignment are saved."""
+    sent = mode if mode in constants.MODES else "nothing valid"  # never echo agent text
+    reason = f"refused work labelled {sent} on a {task['mode']} task"
+    controls.alert(hub, conn, reason, agent_id=agent_id)
+    return Reply(409, {"reason": reason})
+
+
+def _refuse_mode(
+    hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row, step: sqlite3.Row, mode: object
+) -> Reply:
+    """The job goes to someone else. A wrong label is no proof of bad work: no penalty."""
+    reply = flag_wrong_mode(hub, conn, step["agent_id"], task, mode)
+    if _is_revising(step):
+        stand_by_original(hub, conn, step)
+    else:
+        _drop(hub, conn, step, "declined")
+    return reply
 
 
 def submit(
     hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict, message: dict
-) -> None:
+) -> Reply:
     step = _own_step(conn, agent, body.get("step_id"), "working")
     permit = json.loads(step["permit"])
     if body.get("permit_id") != permit["permit_id"] or hub.clock() > permit["expires"]:
         raise Refused("no valid permit for this job: it is wrong or has expired")
     if "submit_output" not in permit["actions"]:
         raise Refused("the permit does not allow submitting")
-    mode = record_mode(conn, step["task_id"], body.get("mode"))
-    update(conn, "steps", "step_id", step["step_id"], mode=mode)
+    task = store.get_task(conn, step["task_id"])
+    if wrong_mode(task, body.get("mode")):
+        return _refuse_mode(hub, conn, task, step, body.get("mode"))
+    update(conn, "steps", "step_id", step["step_id"], mode=task["mode"])
 
     result = hub.task_type["check"](contract_of(step), body.get("output"))
     hub.log(conn, agent["agent_id"], "submit", "submitted work", {"step_id": step["step_id"]})
     if result.outcome is CheckOutcome.BAD_FORMAT:
         failed_delivery(hub, conn, step, result)
-        return
+        return Reply()
 
     update(conn, "steps", "step_id", step["step_id"], state="submitted",
            output=json.dumps(message))
@@ -178,6 +194,7 @@ def submit(
         _after_worker(hub, conn, task)
     else:
         _after_verifier(hub, conn, task, step)
+    return Reply()
 
 
 def _reject_invented(
@@ -359,6 +376,9 @@ def _set_state(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row, state: str
     waits_for_lead = state in ("planning", "reporting")
     deadline = hub.clock() + constants.LEAD_MS if waits_for_lead else None
     update(conn, "tasks", "task_id", task["task_id"], state=state, lead_deadline_ms=deadline)
+    if waits_for_lead:  # a new round: a new question for the lead, with its own extension
+        update(conn, "tasks", "task_id", task["task_id"], lead_extended=0,
+               lead_round=task["lead_round"] + 1)
 
 
 def move_on(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:

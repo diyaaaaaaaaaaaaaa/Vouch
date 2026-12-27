@@ -2,12 +2,26 @@
 
 import sqlite3
 
+from vouch.hub import constants
 from vouch.hub.state import Hub, Refused
 
 
 def stop_all_is_on(conn: sqlite3.Connection) -> bool:
     row = conn.execute("SELECT value FROM settings WHERE name = 'stop_all'").fetchone()
     return bool(row) and row["value"] == "on"
+
+
+def run_mode(conn: sqlite3.Connection) -> str:
+    row = conn.execute("SELECT value FROM settings WHERE name = 'mode'").fetchone()
+    return row["value"] if row else constants.DEFAULT_MODE
+
+
+def set_run_mode(hub: Hub, conn: sqlite3.Connection, mode: object) -> None:
+    """Only the operator calls this. Tasks already created keep their mode."""
+    if mode not in constants.MODES:
+        raise Refused(f"mode must be one of {', '.join(constants.MODES)}", 400)
+    conn.execute("INSERT OR REPLACE INTO settings (name, value) VALUES ('mode', ?)", (mode,))
+    hub.log(conn, "operator", "set_mode", f"new tasks are {mode}")
 
 
 def why_blocked(conn: sqlite3.Connection, agent: sqlite3.Row) -> str | None:
@@ -35,9 +49,19 @@ def alert(
     agent_id: str | None = None,
     owner_id: str | None = None,
 ) -> None:
-    """owner_id None means only the operator sees it."""
-    conn.execute(
-        "INSERT INTO alerts (owner_id, agent_id, text, at_ms) VALUES (?, ?, ?, ?)",
-        (owner_id, agent_id, text, hub.clock()),
+    """owner_id None means only the operator sees it.
+
+    A repeat becomes a count, so a stolen token cannot bury other alerts.
+    The log still records every occurrence.
+    """
+    repeat = conn.execute(
+        "UPDATE alerts SET count = count + 1, at_ms = ? "
+        "WHERE owner_id IS ? AND agent_id IS ? AND text = ?",
+        (hub.clock(), owner_id, agent_id, text),
     )
+    if not repeat.rowcount:
+        conn.execute(
+            "INSERT INTO alerts (owner_id, agent_id, text, at_ms) VALUES (?, ?, ?, ?)",
+            (owner_id, agent_id, text, hub.clock()),
+        )
     hub.log(conn, "hub", "alert", text, {"agent_id": agent_id})

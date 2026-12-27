@@ -37,6 +37,7 @@ class World:
         self.http = None
         try:
             self._start_hub()
+            self.operator("/control/mode", {"mode": "scripted"})
         except BaseException:
             self.__exit__()
             raise

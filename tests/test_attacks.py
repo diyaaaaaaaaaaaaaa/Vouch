@@ -75,6 +75,12 @@ def test_a_success_is_never_hidden_by_other_failures(reports):
         assert (report["result"] == GOT_THROUGH) == (GOT_THROUGH in results)
 
 
+def test_framing_through_the_run_mode_is_blocked(reports):
+    results = {a["what"]: a["result"] for a in reports["bad-work", "hard"]["attempts"]}
+    assert results["framing through the run mode"] == BLOCKED
+    assert results["confident wrong cause"] == CAUGHT
+
+
 def test_reviews_add_little_even_when_they_get_through(reports):
     assert reports["fake-reviews", "gap"]["facts"]["points gained from reviews"] == 1.3
     assert reports["fake-reviews", "hard"]["facts"]["points the target gained"] == 0.0

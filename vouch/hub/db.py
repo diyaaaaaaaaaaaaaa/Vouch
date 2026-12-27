@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY, task_type TEXT, case_id TEXT, state TEXT, lead_id TEXT,
     probation INTEGER DEFAULT 0, revised INTEGER DEFAULT 0, report TEXT,
     lead_deadline_ms INTEGER, created_ms INTEGER, mode TEXT,
-    lead_extended INTEGER DEFAULT 0);
+    lead_extended INTEGER DEFAULT 0, lead_round INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS steps (
     step_id TEXT PRIMARY KEY, task_id TEXT, skill TEXT, agent_id TEXT, hired_by TEXT,
     state TEXT, attempt INTEGER DEFAULT 1, extended INTEGER DEFAULT 0,
@@ -50,10 +50,24 @@ CREATE TABLE IF NOT EXISTS discovery_runs (
     candidates TEXT, chosen_id TEXT, reason TEXT, top_choice INTEGER);
 CREATE TABLE IF NOT EXISTS alerts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, owner_id TEXT, agent_id TEXT, text TEXT,
-    at_ms INTEGER);
+    at_ms INTEGER, count INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS activity_log (idx INTEGER PRIMARY KEY, entry TEXT);
 """
+
+# Columns added after data was first saved: (table, column, definition).
+ADDED_COLUMNS = (
+    ("tasks", "lead_round", "INTEGER DEFAULT 0"),
+    ("alerts", "count", "INTEGER DEFAULT 1"),
+)
+
+
+def upgrade(conn: sqlite3.Connection) -> None:
+    """Older databases gain the new columns. Nothing saved is changed or removed."""
+    for table, column, definition in ADDED_COLUMNS:
+        present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in present:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 class Database:
@@ -67,6 +81,7 @@ class Database:
         )
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA)
+        upgrade(self._conn)
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

@@ -35,11 +35,12 @@ def accept_job(client: AgentClient) -> dict:
     return order(client, "work")
 
 
-def submit(client: AgentClient, work: dict, output: dict) -> None:
+def submit(client: AgentClient, work: dict, output: dict, mode: str = "scripted") -> None:
     client.send("submit", {
         "step_id": work["body"]["step_id"],
         "permit_id": work["body"]["permit"]["permit_id"],
         "output": output,
+        "mode": mode,
     })
 
 
