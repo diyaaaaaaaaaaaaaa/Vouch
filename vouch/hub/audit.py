@@ -28,7 +28,7 @@ def _logged(entries: list[dict]) -> dict[str, list[list]]:
 QUERIES = {
     "jobs": "SELECT job_id, agent_id, skill, case_id, outcome, counted FROM jobs ORDER BY seq",
     "identity_violations": "SELECT agent_id, skill FROM identity_violations ORDER BY seq",
-    "reviews": "SELECT job_id, reviewer_id, reviewee_id, skill, value FROM reviews ORDER BY rowid",
+    "reviews": "SELECT job_id, reviewer_id, reviewee_id, skill, value, reason FROM reviews ORDER BY rowid",
 }
 
 

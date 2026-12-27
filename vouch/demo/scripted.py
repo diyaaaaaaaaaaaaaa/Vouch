@@ -52,6 +52,7 @@ def handle(client: AgentClient, order: dict) -> None:
                 "step_id": body["step_id"],
                 "permit_id": body["permit"]["permit_id"],
                 "output": output,
+                "mode": "scripted",
             }, task_id)
         case "plan_needed":
             choices = choose_partners(client, task_id, body["skills"])
@@ -61,7 +62,8 @@ def handle(client: AgentClient, order: dict) -> None:
                 f["output"]["cause_setting"] for f in body["findings"] if f["skill"] == "root-cause"
             )
             text = f"[Scripted, not AI] The cause was '{cause}'. A safe fix was verified."
-            client.send("report", {"task_id": task_id, "text": text}, task_id)
+            body = {"task_id": task_id, "text": text, "mode": "scripted"}
+            client.send("report", body, task_id)
 
 
 def work_once(client: AgentClient) -> int:

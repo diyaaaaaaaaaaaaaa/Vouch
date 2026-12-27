@@ -76,7 +76,8 @@ def issue_permit(hub: Hub, conn: sqlite3.Connection, step_id: str, deadline: int
         "actions": contract_of(step).allowed_actions,
         "expires": deadline,
     }
-    update(conn, "steps", "step_id", step_id, permit=json.dumps(permit), deadline_ms=deadline)
+    update(conn, "steps", "step_id", step_id, permit=json.dumps(permit), deadline_ms=deadline,
+           heard_ms=hub.clock())
 
 
 def start_work(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> None:
@@ -126,6 +127,27 @@ def decline(
     _drop(hub, conn, step, "declined")
 
 
+def heartbeat(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
+    """Not logged: it changes no work, and arrives every few seconds."""
+    conn.execute(
+        "UPDATE steps SET heard_ms = ? WHERE agent_id = ? AND state = 'working'",
+        (hub.clock(), agent["agent_id"]),
+    )
+
+
+def record_mode(conn: sqlite3.Connection, task_id: str, mode: object) -> str | None:
+    """One task is never a mix of live and recorded answers. No label sets nothing."""
+    if mode is None:
+        return None
+    if mode not in constants.MODES:
+        raise Refused(f"mode must be one of {', '.join(constants.MODES)}", 400)
+    task = store.get_task(conn, task_id)
+    if task["mode"] and task["mode"] != mode:
+        raise Refused(f"this task is being run in '{task['mode']}' mode, not '{mode}'", 409)
+    update(conn, "tasks", "task_id", task_id, mode=mode)
+    return mode
+
+
 def submit(
     hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict, message: dict
 ) -> None:
@@ -135,6 +157,8 @@ def submit(
         raise Refused("no valid permit for this job: it is wrong or has expired")
     if "submit_output" not in permit["actions"]:
         raise Refused("the permit does not allow submitting")
+    mode = record_mode(conn, step["task_id"], body.get("mode"))
+    update(conn, "steps", "step_id", step["step_id"], mode=mode)
 
     result = hub.task_type["check"](contract_of(step), body.get("output"))
     hub.log(conn, agent["agent_id"], "submit", "submitted work", {"step_id": step["step_id"]})
@@ -216,10 +240,14 @@ def _after_verifier(
 
 
 def failed_delivery(
-    hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row, result: CheckResult | None
+    hub: Hub,
+    conn: sqlite3.Connection,
+    step: sqlite3.Row,
+    result: CheckResult | None,
+    silence: str = "nothing arrived before the deadline",
 ) -> None:
     """Crash, timeout or bad format: one retry, then someone else gets the job."""
-    reason = result.reason if result else "nothing arrived before the deadline"
+    reason = result.reason if result else silence
     outcome = final_outcome(result.outcome if result else None, step["attempt"])
     if outcome is not None and _is_revising(step):
         stand_by_original(hub, conn, step)
@@ -234,6 +262,21 @@ def failed_delivery(
     _replace(hub, conn, store.get_step(conn, step["step_id"]))
     if released:
         release_agent_steps(hub, conn, released, True, False, "quarantined")
+
+
+def lead_waiting_on_ai(
+    hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, task_id: str
+) -> None:
+    """The lead's planning and report have no job, so their one extension is here."""
+    task = store.get_task(conn, task_id)
+    if not task or task["lead_id"] != agent["agent_id"] or not task["lead_deadline_ms"]:
+        raise Refused("you are not planning or reporting on that task", 404)
+    if task["lead_extended"]:
+        return  # the deadline then raises the usual silent-lead alert
+    update(conn, "tasks", "task_id", task_id, lead_extended=1,
+           lead_deadline_ms=task["lead_deadline_ms"] + constants.AI_LIMIT_EXTENSION_MS)
+    hub.log(conn, agent["agent_id"], "ai_limit", "lead deadline extended once",
+            {"task_id": task_id})
 
 
 def waiting_on_ai(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, step_id: str) -> None:
@@ -447,6 +490,9 @@ def release_agent_steps(
 def restart_deadlines(hub: Hub, conn: sqlite3.Connection) -> None:
     """Time spent stopped by the operator must not count against anyone."""
     now = hub.clock()
+    # A fresh start: each job may ask for AI time again.
+    conn.execute("UPDATE steps SET extended = 0 WHERE state IN ('offered', 'working')")
+    conn.execute("UPDATE tasks SET lead_extended = 0")
     rows = conn.execute(
         "SELECT step_id, state FROM steps WHERE state IN ('offered', 'working')"
     ).fetchall()
@@ -466,21 +512,30 @@ def expire_due(hub: Hub, conn: sqlite3.Connection) -> None:
     if controls.stop_all_is_on(conn):
         return
     now = hub.clock()
+    silent_since = now - constants.HEARTBEAT_TIMEOUT_MS
     overdue = conn.execute(
-        "SELECT step_id FROM steps WHERE state IN ('offered', 'working') AND deadline_ms < ?",
-        (now,),
+        "SELECT step_id FROM steps WHERE (state IN ('offered', 'working') AND deadline_ms < ?)"
+        " OR (state = 'working' AND heard_ms < ?)",
+        (now, silent_since),
     ).fetchall()
     for row in overdue:
         # Read again: handling an earlier one may have changed this step.
         step = store.get_step(conn, row["step_id"])
-        if step["state"] not in ("offered", "working") or step["deadline_ms"] >= now:
+        if step["state"] not in ("offered", "working"):
+            continue
+        late = step["deadline_ms"] < now
+        silent = step["state"] == "working" and step["heard_ms"] < silent_since
+        if not (late or silent):
             continue
         if step["state"] == "offered":
             _drop(hub, conn, step, "declined")
         elif _is_revising(step):
             stand_by_original(hub, conn, step)
-        else:
+        elif late:
             failed_delivery(hub, conn, step, None)
+        else:
+            seconds = constants.HEARTBEAT_TIMEOUT_MS // 1000
+            failed_delivery(hub, conn, step, None, f"no heartbeat for {seconds} seconds")
     silent = conn.execute(
         "SELECT task_id, lead_id FROM tasks WHERE state IN ('planning', 'reporting') "
         "AND lead_deadline_ms < ?",

@@ -12,6 +12,18 @@ from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
 
 
+def reviews_of(conn: sqlite3.Connection, where: str, value: str) -> list[dict]:
+    """The reason is the reviewer's own words, checked by nobody."""
+    rows = conn.execute(
+        "SELECT r.job_id, r.reviewer_id, r.reviewee_id, r.skill, r.value, r.reason,"
+        " s.task_id, j.counted AS job_counted FROM reviews r"
+        " JOIN steps s ON s.step_id = r.job_id JOIN jobs j ON j.job_id = r.job_id"
+        f" WHERE {where} ORDER BY r.rowid",  # "where" is our own text, never a request's
+        (value,),
+    )
+    return [{**dict(row), "job_counted": bool(row["job_counted"])} for row in rows]
+
+
 def agent_view(conn: sqlite3.Connection, agent_id: str) -> dict:
     row = store.get_agent(conn, agent_id)
     if not row:
@@ -45,6 +57,10 @@ def agent_view(conn: sqlite3.Connection, agent_id: str) -> dict:
         "overall_score": round(overall_score(history, reviews, histories), 1),
         "skills": skills,
         "uncounted_passes": sum(not job.counted for job in history.jobs),
+        "reviews_received": [
+            review for old_id in store.chain_ids(conn, store.current_id(conn, agent_id))
+            for review in reviews_of(conn, "r.reviewee_id = ?", old_id)
+        ],
         "registered_ms": row["registered_ms"],
         "paused_by": row["paused_by"],
         "revoked_by": row["revoked_by"],
@@ -70,7 +86,7 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
     if not task:
         raise Refused("unknown task", 404)
     shown = ("step_id", "skill", "agent_id", "hired_by", "state", "attempt",
-             "check_outcome", "check_reason")
+             "check_outcome", "check_reason", "mode")
     steps = [
         {
             **{name: step[name] for name in shown},
@@ -86,6 +102,8 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
         "state": task["state"],
         "lead_id": task["lead_id"],
         "probation": bool(task["probation"]),
+        "mode": task["mode"],  # live, replay, scripted, or nothing declared
+        "reviews": reviews_of(conn, "s.task_id = ?", task_id),
         # Written by the lead and checked by nobody, so it is labelled as such.
         "report": {"text": task["report"], "verified": False} if task["report"] else None,
         "steps": steps,

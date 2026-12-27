@@ -34,6 +34,10 @@ def create_app(hub: Hub) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        with hub.db.transaction() as conn:
+            if not controls.stop_all_is_on(conn):
+                # Time the hub was switched off must not count against anyone.
+                steps.restart_deadlines(hub, conn)
         stop = threading.Event()
         timer = threading.Thread(target=run_timer, args=(hub, stop), daemon=True)
         timer.start()

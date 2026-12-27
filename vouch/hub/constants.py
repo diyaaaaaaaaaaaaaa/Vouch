@@ -13,6 +13,7 @@ LIVE_SESSION_MS = 30_000  # a session seen this recently is "live"
 OFFER_MS = 30_000  # short, so an offline agent holds nothing up
 WORK_MS = 300_000
 AI_LIMIT_EXTENSION_MS = 300_000
+HEARTBEAT_TIMEOUT_MS = 60_000  # a working agent this silent has crashed or hung
 LEAD_MS = 300_000  # for the lead to plan or to write the report
 OWNER_LOGIN_MS = 12 * 60 * 60 * 1000
 
@@ -21,3 +22,6 @@ MAX_TEXT = 4000  # the final report
 MAX_REASON = 300  # a choice, a decline or a review
 MAX_LOGGED_PATH = 200
 MAX_BODY_BYTES = 64 * 1024
+
+# How an answer was produced. Self-declared by the agent that signs it.
+MODES = ("live", "replay", "scripted")

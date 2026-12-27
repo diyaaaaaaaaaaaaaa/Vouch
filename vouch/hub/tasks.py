@@ -102,6 +102,7 @@ def plan(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> 
 def report(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> None:
     task = _led_task(conn, agent, str(body.get("task_id")), "reporting")
     text = _text(body.get("text"), "report", constants.MAX_TEXT)
+    steps.record_mode(conn, task["task_id"], body.get("mode"))
     update(conn, "tasks", "task_id", task["task_id"], report=text, state="approval",
            lead_deadline_ms=None)
     hub.log(conn, agent["agent_id"], "report", "final report written", {"task_id": task["task_id"]})
@@ -168,11 +169,11 @@ def review(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -
         return Reply(403, {"reason": check.reason})  # returned, so the penalty is kept
     if not check.ok:
         raise Refused(check.reason, 400)
-    conn.execute(
-        "INSERT INTO reviews VALUES (?, ?, ?, ?, ?)",
-        (given.job_id, given.reviewer_id, given.reviewee_id, given.skill, given.value),
-    )
-    record = [given.job_id, given.reviewer_id, given.reviewee_id, given.skill, given.value]
+    # Shown to people beside the score. It is never sent to another agent.
+    reason = _text(body["reason"], "reason") if "reason" in body else ""
+    record = [given.job_id, given.reviewer_id, given.reviewee_id, given.skill, given.value,
+              reason]
+    conn.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)", record)
     hub.log(conn, agent["agent_id"], "review", "reviewed a hired job",
             {"job_id": given.job_id, "value": given.value, "review": record})
     return Reply()

@@ -245,7 +245,10 @@ def test_ai_limit_gives_one_extension_then_reassigns_without_penalty(seeded):
     task_id = reach_root_cause(seeded)
     step_id = seeded.accept(FINDER)["body"]["step_id"]
     seeded.agents[FINDER].send("waiting", {"step_id": step_id})
-    seeded.tick(300_001)
+    for _ in range(10):  # five minutes, staying alive
+        seeded.clock.now += 30_001
+        seeded.agents[FINDER].send("heartbeat", {})
+    seeded.tick(0)
     assert seeded.step(task_id, ROOT)["state"] == "working"  # extended
     seeded.agents[FINDER].send("waiting", {"step_id": step_id})
     assert seeded.step(task_id, ROOT)["state"] == "declined"

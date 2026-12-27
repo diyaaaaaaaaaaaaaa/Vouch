@@ -120,7 +120,7 @@ def edit_database(world, sql: str) -> None:
     ("jobs", "DELETE FROM jobs WHERE seq = 2"),
     ("identity_violations",
      "INSERT INTO identity_violations (agent_id, skill) VALUES ('x', 'root-cause')"),
-    ("reviews", "INSERT INTO reviews VALUES ('j', 'a', 'b', 'root-cause', 100)"),
+    ("reviews", "INSERT INTO reviews VALUES ('j', 'a', 'b', 'root-cause', 100, '')"),
 ])
 def test_rows_changed_in_the_database_are_named(seeded, table, sql):
     assert verify(seeded)["ok"] and verify(seeded)["records"]["ok"]

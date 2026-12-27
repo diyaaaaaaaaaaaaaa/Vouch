@@ -19,7 +19,12 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
         case "submit":
             steps.submit(hub, conn, agent, body, message)
         case "waiting":
-            steps.waiting_on_ai(hub, conn, agent, step_id)
+            if "task_id" in body:
+                steps.lead_waiting_on_ai(hub, conn, agent, str(body["task_id"]))
+            else:
+                steps.waiting_on_ai(hub, conn, agent, step_id)
+        case "heartbeat":
+            steps.heartbeat(hub, conn, agent)
         case "plan":
             tasks.plan(hub, conn, agent, body)
         case "report":
