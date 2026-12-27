@@ -30,3 +30,5 @@ data/
 
 # Attack reports are output, not source
 attack_reports/
+
+design-ref/
