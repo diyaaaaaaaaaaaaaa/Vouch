@@ -2,6 +2,8 @@
 
 import ast
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -44,3 +46,24 @@ def test_core_does_not_mention_task_things(path):
 def test_the_word_check_catches_what_it_should():
     assert BANNED.findall("load_incident checkout db_pool_size databases")
     assert not BANNED.findall("checkoutcome")
+
+
+VOUCH = CORE.parent
+# Only the scripted demo workers may touch the simulation.
+NO_INCIDENT_CODE = sorted([*(VOUCH / "hub").rglob("*.py"), *(VOUCH / "client").rglob("*.py")])
+
+
+@pytest.mark.parametrize("path", NO_INCIDENT_CODE, ids=lambda path: path.name)
+def test_hub_and_client_do_not_import_incident_code(path):
+    assert not [n for n in imported_names(path) if n.startswith("vouch.incidents")]
+
+
+def test_importing_the_client_loads_no_incident_code():
+    code = (
+        "import sys, vouch.client.agent_client, vouch.client.owner;"
+        "print([m for m in sys.modules if m.startswith('vouch.incidents')])"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=VOUCH.parent, capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
