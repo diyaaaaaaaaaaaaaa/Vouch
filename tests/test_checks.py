@@ -63,6 +63,9 @@ def test_evidence(items, expected):
     ([cite("L03"), cite("L11")], WRONG),  # no first error
     ([cite("L03", "made up deployment note"), cite("L07")], INVENTED),
     ([], BAD),
+    (GOOD_TIMELINE + [cite("L11"), cite("L11")], PASSED),  # exactly 5
+    (GOOD_TIMELINE + [cite("L11")] * 3, BAD),  # 6
+    ([cite(line["id"]) for line in CHECKOUT["logs"]], BAD),  # citing everything
 ])
 def test_timeline(items, expected):
     contract = build_triage_contract("checkout", **IDS)

@@ -8,6 +8,7 @@ from vouch.core.identity.registration import sign_registration, verify_registrat
 from vouch.core.identity.usernames import validate_username
 
 NOW = 1_800_000_000_000
+SKILLS = {"log-triage", "root-cause"}
 
 
 def make_profile(owner_id: str, agent_id: str, **changes) -> dict:
@@ -32,6 +33,7 @@ def register(profile, owner_key, agent_key, nonces=None, known=None):
         NOW,
         nonces or NonceStore(),
         known or set(),
+        SKILLS,
     )
 
 
@@ -62,7 +64,7 @@ def test_changed_profile_breaks_the_signatures(pair):
     profile = make_profile(owner_id, agent_id)
     signatures = (sign_registration(profile, owner_key), sign_registration(profile, agent_key))
     profile["permissions"] = ["everything"]
-    assert not verify_registration(profile, *signatures, NOW, NonceStore(), set()).ok
+    assert not verify_registration(profile, *signatures, NOW, NonceStore(), set(), SKILLS).ok
 
 
 def test_known_id_is_refused_even_if_revoked(pair):
@@ -88,6 +90,20 @@ def test_old_registration_is_refused(pair):
 def test_owner_key_cannot_be_the_agent_key(pair):
     (owner_key, owner_id), _ = pair
     assert not register(make_profile(owner_id, owner_id), owner_key, owner_key).ok
+
+
+@pytest.mark.parametrize(
+    "skills", [[], ["log-triage", "log-triage"], ["cooking"], ["log-triage", "cooking"]]
+)
+def test_empty_repeated_or_unknown_skills_are_refused(pair, skills):
+    (owner_key, owner_id), (agent_key, agent_id) = pair
+    result = register(make_profile(owner_id, agent_id, skills=skills), owner_key, agent_key)
+    assert not result.ok and "skills" in result.reason
+
+
+@pytest.mark.parametrize("profile", [None, [], "profile", 5])
+def test_a_profile_that_is_not_an_object_is_refused(profile):
+    assert not verify_registration(profile, "a", "b", NOW, NonceStore(), set(), SKILLS).ok
 
 
 @pytest.mark.parametrize("name", ["abc", "a-b", "root-cause-2", "a" * 32])

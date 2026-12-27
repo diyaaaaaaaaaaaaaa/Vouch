@@ -4,10 +4,9 @@ from typing import Any
 
 from vouch.core.contracts import CheckOutcome, CheckResult, TaskContract, check_output_fields
 from vouch.incidents.catalog import current_settings, load_incident, previous_values
+from vouch.incidents.limits import MAX_FIX_SETTINGS, MAX_TIMELINE_ITEMS, MIN_QUOTE_LENGTH
 from vouch.incidents.simulation import error_rate
 
-MIN_QUOTE_LENGTH = 8
-MAX_FIX_SETTINGS = 2
 VERDICTS = ("agree", "disagree")
 
 # Worst first, so a minor fault can never hide a serious one.
@@ -64,6 +63,12 @@ def check_evidence(incident: dict[str, Any], items: Any) -> CheckResult:
 
 
 def check_timeline(incident: dict[str, Any], items: Any) -> CheckResult:
+    # Without a limit, citing every log line would always pass.
+    if isinstance(items, list) and len(items) > MAX_TIMELINE_ITEMS:
+        return _worst([
+            check_evidence(incident, items),
+            _bad_format(f"a timeline has at most {MAX_TIMELINE_ITEMS} items"),
+        ])
     citations = check_evidence(incident, items)
     if citations.outcome is not CheckOutcome.PASSED:
         return citations

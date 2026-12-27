@@ -4,6 +4,7 @@ from typing import Any
 
 from vouch.core.contracts import SkillRules, TaskContract
 from vouch.incidents.catalog import agent_view, load_incident
+from vouch.incidents.limits import MAX_TIMELINE_ITEMS, MIN_QUOTE_LENGTH
 
 TASK_TYPE = "incident_investigation"
 
@@ -37,7 +38,11 @@ SKILL_RULES: dict[str, SkillRules] = {
 }
 
 GOALS = {
-    "log-triage": "Build a timeline of the incident from the logs.",
+    "log-triage": (
+        "Build a timeline of the incident from the logs, in time order, including the "
+        f"deployment and the first error. At most {MAX_TIMELINE_ITEMS} items. Each item is "
+        f"a line_id and an exact quote of {MIN_QUOTE_LENGTH} characters or more."
+    ),
     "root-cause": "Name the one setting that caused the incident, with evidence.",
     "fix-verification": "Try to disprove the claimed cause, then propose a safe fix.",
 }
@@ -100,3 +105,15 @@ def build_fix_contract(
 ) -> TaskContract:
     extra = {"claimed_cause": claimed_cause, "claimed_evidence": claimed_evidence}
     return _build("fix-verification", case_id, extra, contract_id, task_id, issued_by, deadline)
+
+
+def build_contract(
+    skill: str, case_id: str, outputs: dict[str, dict[str, Any]], **ids: Any
+) -> TaskContract:
+    """outputs holds earlier signed work by skill. The hub supplies it, never an agent."""
+    if skill == "log-triage":
+        return build_triage_contract(case_id, **ids)
+    if skill == "root-cause":
+        return build_root_cause_contract(case_id, outputs["log-triage"]["timeline"], **ids)
+    found = outputs["root-cause"]
+    return build_fix_contract(case_id, found["cause_setting"], found["evidence"], **ids)

@@ -55,6 +55,6 @@ def is_signed_by(purpose: str, data: Any, signature: str, signer_id: str) -> boo
         public_key = public_key_from_agent_id(signer_id)
         raw_signature = base64.b64decode(signature, validate=True)
         public_key.verify(raw_signature, _signed_bytes(purpose, data))
-    except (InvalidSignature, ValueError, TypeError):
+    except (InvalidSignature, ValueError, TypeError, RecursionError):
         return False
     return True
