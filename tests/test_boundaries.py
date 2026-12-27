@@ -67,3 +67,12 @@ def test_importing_the_client_loads_no_incident_code():
         [sys.executable, "-c", code], cwd=VOUCH.parent, capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]"
+
+
+ATTACK_FILES = sorted((VOUCH / "attacks").rglob("*.py"))
+
+
+@pytest.mark.parametrize("path", ATTACK_FILES, ids=lambda path: path.name)
+def test_attacks_take_no_shortcut_into_the_hub(path):
+    banned = ("vouch.hub", "vouch.incidents")
+    assert not [n for n in imported_names(path) if n.startswith(banned)]
