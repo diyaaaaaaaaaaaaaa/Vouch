@@ -2,6 +2,8 @@
 
 python -m vouch.run probation --mode live --record
 python -m vouch.run checkout  --mode replay
+python -m vouch.run dashboard --mode replay      (or scripted, or live)
+python -m vouch.run view      --data data        (read-only, on a copy)
 
 If the AI stops answering, everything is frozen with no penalty. Run the same
 command again to carry on: the hub has saved every finished step.
@@ -232,15 +234,35 @@ def run_stage(network: Network, stage: str, mode: str, record: bool) -> int:
     return 0
 
 
+def _open_dashboard(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    from vouch.dashboard import run_dashboard, run_view  # it imports this module
+
+    if args.record:
+        parser.error("recording stays a terminal command: probation or checkout")
+    if args.stage == "view":
+        if not args.data:
+            parser.error("view needs --data <folder>")
+        run_view(args.data, not args.no_browser)
+    elif args.mode not in ("live", "replay", "scripted"):
+        parser.error("dashboard needs --mode replay, scripted or live")
+    else:
+        run_dashboard(args.mode, args.data, not args.no_browser, args.fresh)
+
+
 def main() -> None:
     settings = load_settings()
     default_mode = os.environ.get("VOUCH_MODE", "").lower() or None
     parser = argparse.ArgumentParser(prog="python -m vouch.run")
-    parser.add_argument("stage", choices=("probation", "checkout"))
-    parser.add_argument("--mode", choices=("live", "replay"), default=default_mode,
-                        required=default_mode is None)
+    parser.add_argument("stage", choices=("probation", "checkout", "dashboard", "view"))
+    parser.add_argument("--mode", choices=("live", "replay", "scripted"), default=default_mode)
     parser.add_argument("--record", action="store_true", help="save live answers for replay")
+    parser.add_argument("--data", help="data folder for dashboard, or the folder to view")
+    parser.add_argument("--fresh", action="store_true", help="start the dashboard empty")
+    parser.add_argument("--no-browser", action="store_true", help="only print the address")
     args = parser.parse_args()
+    if args.stage in ("dashboard", "view"):
+        _open_dashboard(parser, args)
+        return
     if args.mode not in ("live", "replay") or (args.record and args.mode != "live"):
         parser.error("--mode is live or replay, and only live answers can be recorded")
     if args.mode == "live" and not os.environ.get("GEMINI_API_KEY"):

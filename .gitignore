@@ -31,4 +31,7 @@ data/
 # Attack reports are output, not source
 attack_reports/
 
+# The dashboard's own data: keys, tokens, database
+dashboard-data/
+
 design-ref/

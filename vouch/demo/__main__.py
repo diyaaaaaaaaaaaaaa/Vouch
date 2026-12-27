@@ -14,7 +14,7 @@ from vouch.client.agent_client import HubRefused
 from vouch.client.local import agent_client, load_key, operator_post
 from vouch.client.owner import OwnerClient
 from vouch.demo.roster import PERMISSIONS, ROSTER
-from vouch.demo.scripted import work_once
+from vouch.demo.scripted import handle, work_once
 from vouch.hub.config import Settings, load_settings
 
 FINISHED = ("approval", "approved", "rejected", "needs_person", "cancelled")
@@ -70,6 +70,29 @@ def worker(settings: Settings, http: httpx.Client, name: str, task_id: str) -> N
     client.close()
 
 
+def serve(settings: Settings, http: httpx.Client, name: str, pace: float) -> None:
+    """One scripted agent that stays running for the dashboard, slow enough to watch."""
+    try:
+        client = agent_client(settings.data_dir, http, name)
+    except HubRefused as refused:
+        print(f"  {name}: the hub will not let it in: {refused.reason}")
+        return
+    said = ""
+    while True:
+        try:
+            for order in client.orders():
+                if order["type"] != "halt":
+                    time.sleep(pace)
+                    handle(client, order)
+        except HubRefused as refused:
+            if refused.reason != said:  # a revoked agent is refused on every ask
+                said = refused.reason
+                print(f"  {name}: refused by the hub: {said}", flush=True)
+        except httpx.TransportError:
+            return  # the hub has stopped
+        time.sleep(0.5)
+
+
 def run(settings: Settings, http: httpx.Client, case_id: str) -> None:
     """Create a task and start the five scripted agents as separate processes."""
     operate(settings, http, "/control/mode", {"mode": "scripted"})
@@ -120,6 +143,9 @@ def main() -> None:
     worker_command = commands.add_parser("worker")
     worker_command.add_argument("name")
     worker_command.add_argument("--task", required=True)
+    serve_command = commands.add_parser("serve")
+    serve_command.add_argument("name")
+    serve_command.add_argument("--pace", type=float, default=1.5)
     args = parser.parse_args()
 
     settings = load_settings()
@@ -134,6 +160,8 @@ def main() -> None:
     elif args.command == "approve":
         operate(settings, http, f"/tasks/{args.task_id}/approve")
         print("Approved.")
+    elif args.command == "serve":
+        serve(settings, http, args.name, args.pace)
     else:
         worker(settings, http, args.name, args.task)
 
