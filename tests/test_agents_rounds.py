@@ -1,6 +1,7 @@
 """The AI lead plans and reports again when it must. No test calls Google."""
 
 from fake_ai import FakeAI, data_in
+from vouch.agents.brain import AiLimit
 from test_agents import FINDER, LEAD, ROOT, Team, VERIFY, team  # noqa: F401  (fixture)
 
 RIVAL = "cause-rival"
@@ -100,3 +101,23 @@ def test_an_agent_in_another_mode_declines_at_no_cost(team):
     assert team.world.step(task_id, "log-triage")["state"] == "declined"
     assert team.world.profile(LEAD)["overall_score"] == before
     assert VERIFY not in [s["skill"] for s in team.world.task(task_id)["steps"]]
+
+
+def test_each_planning_round_gets_one_extension(team):
+    world = team.world
+    break_the_ai(team, wrong_causes=2)
+    real = team.ai.ask_json
+
+    def limited(system, prompt, schema, hit=set()):
+        # Every planning question meets one short limit before it is answered.
+        if "hiring partners" in prompt and prompt not in hit:
+            hit.add(prompt)
+            raise AiLimit("429", "per-minute limit")
+        return real(system, prompt, schema)
+
+    team.ai.ask_json = limited
+    task = team.checkout()
+    assert task["state"] == "approval"
+    entries = world.http.get("/log").json()["entries"]
+    extended = [e for e in entries if e["reason"] == "lead deadline extended once"]
+    assert len(extended) == 2  # one in each round

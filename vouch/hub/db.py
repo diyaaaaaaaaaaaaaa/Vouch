@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY, task_type TEXT, case_id TEXT, state TEXT, lead_id TEXT,
     probation INTEGER DEFAULT 0, revised INTEGER DEFAULT 0, report TEXT,
     lead_deadline_ms INTEGER, created_ms INTEGER, mode TEXT,
-    lead_extended INTEGER DEFAULT 0, lead_round INTEGER DEFAULT 0);
+    lead_extended INTEGER DEFAULT 0, lead_round INTEGER DEFAULT 0, note TEXT, reused TEXT);
 CREATE TABLE IF NOT EXISTS steps (
     step_id TEXT PRIMARY KEY, task_id TEXT, skill TEXT, agent_id TEXT, hired_by TEXT,
     state TEXT, attempt INTEGER DEFAULT 1, extended INTEGER DEFAULT 0,
@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS activity_log (idx INTEGER PRIMARY KEY, entry TEXT);
 ADDED_COLUMNS = (
     ("tasks", "lead_round", "INTEGER DEFAULT 0"),
     ("alerts", "count", "INTEGER DEFAULT 1"),
+    ("tasks", "note", "TEXT"),
+    ("tasks", "reused", "TEXT"),
 )
 
 

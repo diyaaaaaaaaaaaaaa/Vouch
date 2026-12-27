@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 
 from vouch.agents import prompts, roles
-from vouch.agents.brain import AiLimit
+from vouch.agents.brain import AiLimit, MissingRecording
 from vouch.agents.heartbeat import Heartbeat
 from vouch.client.agent_client import AgentClient, HubRefused, read_reply
 
@@ -70,6 +70,22 @@ class Agent:
 
     def _handle(self, order: dict) -> bool:
         """True once there is nothing more to do for this order."""
+        task_id = order["task_id"]
+        self.brain.start_task(task_id)
+        try:
+            done = self._answer(order)
+        except MissingRecording as missing:
+            # Only this task stops. The agent carries on with any other.
+            print(f"{self.name}: {missing}", flush=True)
+            self.brain.memory.discard()
+            return self._send("not_recorded", {"task_id": task_id}, task_id)
+        if self.brain.changed:
+            self._send("reused_recording", {"task_id": task_id, "what": self.brain.changed},
+                       task_id)
+            self.brain.changed = None
+        return done
+
+    def _answer(self, order: dict) -> bool:
         if order["type"] == "work":
             # Not repeated even if refused: the hub retries with a new permit.
             self._work(order["task_id"], order["body"])

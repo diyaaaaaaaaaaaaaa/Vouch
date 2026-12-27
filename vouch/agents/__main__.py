@@ -16,12 +16,14 @@ from vouch.agents.brain import (
     ReplayBrain,
 )
 from vouch.agents.loop import LIMIT_WAITS, Agent, run_forever
+from vouch.client.agent_client import HubRefused
 from vouch.client.local import agent_client, client_folder
 from vouch.hub.config import ROOT, load_settings
 
 EXIT_AI_LIMIT = 3
 EXIT_AI_UNAVAILABLE = 4
 EXIT_AI_DAILY_LIMIT = 5
+EXIT_REFUSED = 6  # such as a revoked key
 
 
 def exit_code(error: AiUnavailable) -> int:
@@ -42,7 +44,8 @@ def limit_waits() -> tuple[float, ...]:
 
 def build_brain(mode: str, record: bool, memory: Memory):
     if mode == "replay":
-        return ReplayBrain(replay_folder(), memory)
+        pause = float(os.environ.get("VOUCH_REPLAY_PAUSE") or 0)
+        return ReplayBrain(replay_folder(), memory, pause)
     from vouch.agents.gemini import Gemini  # replay needs no AI library or key
 
     return LiveBrain(Gemini.from_environment(), memory, replay_folder() if record else None)
@@ -66,6 +69,9 @@ def main() -> None:
         daily = "the daily free limit is used up: " if isinstance(error, AiDailyLimit) else ""
         print(f"{args.name}: stopping: {daily}{error}", flush=True)
         sys.exit(exit_code(error))
+    except HubRefused as refused:
+        print(f"{args.name}: the hub will not let it in: {refused.reason}", flush=True)
+        sys.exit(EXIT_REFUSED)
     except KeyboardInterrupt:
         pass
 

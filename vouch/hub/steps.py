@@ -48,6 +48,13 @@ def output_of(step: sqlite3.Row) -> dict:
     return json.loads(step["output"])["body"]["output"]
 
 
+def listed_output(hub: Hub, step: sqlite3.Row) -> dict:
+    """Only the fields the task type lists."""
+    rules = hub.task_type["skills"][step["skill"]]
+    listed = (*rules.required_output_fields, *rules.optional_output_fields)
+    return {name: value for name, value in output_of(step).items() if name in listed}
+
+
 def contract_of(step: sqlite3.Row) -> TaskContract:
     return TaskContract(**json.loads(step["contract"]))
 
@@ -248,10 +255,14 @@ def _after_verifier(
         and not controls.why_blocked(conn, store.get_agent(conn, worker["agent_id"]))
     )
     if may_revise and hub.task_type["is_objection"](output_of(step)):
+        # The revision overwrites the first answer, so the log keeps what was challenged.
+        claim = listed_output(hub, worker)
         update(conn, "tasks", "task_id", task["task_id"], revised=1)
         update(conn, "steps", "step_id", worker["step_id"], state="working", revision=1, attempt=1)
         issue_permit(hub, conn, worker["step_id"], hub.clock() + constants.WORK_MS)
-        hub.log(conn, "hub", "revision", "the verifier objected", {"task_id": task["task_id"]})
+        hub.log(conn, "hub", "revision", "the verifier objected", {
+            "task_id": task["task_id"], "step_id": worker["step_id"], "claim": claim,
+        })
         return
     settle.finalize(hub, conn, task["task_id"])
 
@@ -359,7 +370,8 @@ def needed_skills(hub: Hub, conn: sqlite3.Connection, task_id: str) -> list[str]
 
 
 def needs_person(hub: Hub, conn: sqlite3.Connection, task_id: str, why: str) -> None:
-    update(conn, "tasks", "task_id", task_id, state="needs_person", lead_deadline_ms=None)
+    update(conn, "tasks", "task_id", task_id, state="needs_person", lead_deadline_ms=None,
+           note=why)
     controls.alert(hub, conn, f"task {task_id} needs a person: {why}")
 
 
@@ -442,7 +454,7 @@ def continue_task(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
     conn.execute(
         "UPDATE steps SET state = 'released' WHERE task_id = ? AND state = 'declined'", (task_id,)
     )
-    update(conn, "tasks", "task_id", task_id, state="working")
+    update(conn, "tasks", "task_id", task_id, state="working", note=None)
     hub.log(conn, "operator", "continue_task", "a person asked to carry on", {"task_id": task_id})
     hire_next_lead(hub, conn, task_id)
 
@@ -566,3 +578,26 @@ def expire_due(hub: Hub, conn: sqlite3.Connection) -> None:
         update(conn, "tasks", "task_id", task["task_id"], lead_deadline_ms=None)
         controls.alert(hub, conn, f"the lead of task {task['task_id']} has gone silent",
                        agent_id=task["lead_id"])
+
+
+NOT_RECORDED = ("This path was not recorded. Start a new task, or use scripted mode to "
+                "explore freely.")
+
+
+def not_recorded(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, task_id: str) -> None:
+    """A replay has no answer for this step. Park that task only; nobody is penalised."""
+    task = store.get_task(conn, task_id)
+    holds = conn.execute(
+        "SELECT 1 FROM steps WHERE task_id = ? AND agent_id = ? AND state = 'working'",
+        (task_id, agent["agent_id"]),
+    ).fetchone()
+    leads = task and task["lead_id"] == agent["agent_id"] and task["state"] in (
+        "planning", "reporting")
+    # Only replays may be parked, so no agent can use this to stall a live task.
+    if not task or task["mode"] != "replay" or not (holds or leads):
+        raise Refused("you have nothing to replay on that task", 404)
+    for step in store.steps_of(conn, task_id):
+        if step["state"] in OPEN_STATES:
+            update(conn, "steps", "step_id", step["step_id"], state="released")
+            hub.log(conn, "hub", "job_removed", "released", {"step_id": step["step_id"]})
+    needs_person(hub, conn, task_id, NOT_RECORDED)

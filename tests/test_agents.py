@@ -12,12 +12,12 @@ from vouch.agents.brain import (
     AiUnavailable,
     LiveBrain,
     Memory,
-    MissingRecording,
     ReplayBrain,
 )
 from vouch.agents.gemini import Gemini, _failure
 from vouch.agents.heartbeat import Heartbeat
 from vouch.agents.loop import Agent
+from vouch.client.agent_client import HubRefused
 from vouch.demo.roster import ROSTER
 
 LEAD, FINDER, KEEPER = "triage-lead", "cause-finder", "verify-keeper"
@@ -105,11 +105,16 @@ def test_replay_repeats_the_recording_without_any_ai(team, tmp_path):
         assert fresh.profile(name)["overall_score"] == team.world.profile(name)["overall_score"]
 
 
-def test_a_missing_recording_stops_and_never_goes_live(world, tmp_path):
+def test_a_missing_recording_parks_the_task_and_never_goes_live(world, tmp_path):
     team = Team(world, tmp_path, "replay")
-    with pytest.raises(MissingRecording):
-        team.work()
+    team.work()  # no recordings at all: the agents keep running
     assert not team.ai.prompts
+    for row in world.http.get("/tasks").json()["tasks"]:
+        task = world.task(row["task_id"])
+        assert task["state"] == "needs_person" and "was not recorded" in task["note"]
+    for name in team.agents:
+        assert team.world.profile(name)["overall_score"] == 25  # nobody is penalised
+    assert world.http.get("/log/verify").json()["ok"]
 
 
 def test_a_changed_prompt_is_warned_about(tmp_path, capsys):
@@ -322,3 +327,34 @@ def test_stop_all_lets_a_job_ask_for_time_again(team):
     world.operator("/control/resume-all")
     client.send("waiting", {"step_id": step_id})
     assert world.step(task_id, ROOT)["state"] == "working"
+
+
+def test_a_later_replay_reuses_recordings_and_says_so_calmly(team, tmp_path):
+    team.checkout()
+    fresh = type(team.world)(tmp_path / "second")
+    replay = Team(fresh, tmp_path, "replay")
+    replay.work()
+    first, second = replay.checkout(), replay.checkout()
+    assert first["reused"] is None
+    assert second["state"] == "approval"  # the same recordings, numbered per task
+    assert second["reused"] == "Recorded answer reused; scores have changed since recording."
+
+
+def test_pausing_an_agent_parks_only_that_replay_task(team, tmp_path):
+    team.checkout()
+    fresh = type(team.world)(tmp_path / "second")
+    replay = Team(fresh, tmp_path, "replay")
+    replay.work()
+    paused = replay.agents[FINDER].client.agent_id
+    fresh.operator(f"/agents/{paused}/pause")
+    task = replay.checkout()
+    assert task["state"] == "needs_person" and "was not recorded" in task["note"]
+    assert all(s["state"] in ("done", "released") for s in task["steps"])
+    fresh.operator(f"/agents/{paused}/resume")
+    assert replay.checkout()["state"] == "approval"
+
+
+def test_a_live_task_cannot_be_parked_as_unrecorded(team):
+    task_id = team.world.new_task()
+    with pytest.raises(HubRefused):
+        team.agents[LEAD].client.send("not_recorded", {"task_id": task_id}, task_id)

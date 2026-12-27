@@ -6,6 +6,7 @@ The mode is chosen when the program starts and never changes on its own.
 import hashlib
 import json
 import re
+import time
 from pathlib import Path
 
 
@@ -73,29 +74,44 @@ def recording_path(folder: Path, key: str, number: int) -> Path:
 class ReplayBrain:
     mode = "replay"
 
-    def __init__(self, folder: Path, memory: Memory) -> None:
+    def __init__(self, folder: Path, memory: Memory, pause: float = 0) -> None:
+        """pause makes a replay slow enough to watch."""
         self.folder = folder
         self.memory = memory
+        self.pause = pause
+        self.task_id = ""
+        self.changed: str | None = None  # set when a recording answers a changed question
+
+    def start_task(self, task_id: str) -> None:
+        self.task_id = task_id
 
     def ask(self, key: str, system: str, prompt: str, schema: dict) -> dict:
-        path = recording_path(self.folder, key, self.memory.number(key))
+        # Counted per task, so a second task replays from the first recording again.
+        number = self.memory.number(f"{self.task_id}|{key}")
+        path = recording_path(self.folder, key, number)
+        time.sleep(self.pause)
         if not path.exists():
             raise MissingRecording(f"no recorded answer at {path}. Record it in live mode.")
         saved = json.loads(path.read_text(encoding="utf-8"))
         if saved["prompt_sha256"] != prompt_hash(system, prompt, schema):
-            print(f"WARNING: the prompt for {key} has changed since it was recorded")
+            self.changed = "scores" if "/plan-" in key else "question"
+            print(f"Note: recorded answer reused; {key} has changed since recording")
         print(f"[REPLAY: recorded AI answer from {saved['model']}] {key}", flush=True)
         return saved["answer"]
 
 
 class LiveBrain:
     mode = "live"
+    changed: str | None = None
 
     def __init__(self, ai, memory: Memory, record_to: Path | None = None) -> None:
         """ai has .model and .ask_json(system, prompt, schema)."""
         self.ai = ai
         self.memory = memory
         self.record_to = record_to
+
+    def start_task(self, task_id: str) -> None:
+        """Live recordings are numbered across tasks, so there is nothing to reset."""
 
     def ask(self, key: str, system: str, prompt: str, schema: dict) -> dict:
         number = self.memory.number(key)

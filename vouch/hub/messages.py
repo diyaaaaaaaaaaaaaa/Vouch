@@ -29,6 +29,10 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
             tasks.plan(hub, conn, agent, body)
         case "report":
             return tasks.report(hub, conn, agent, body)
+        case "not_recorded":
+            steps.not_recorded(hub, conn, agent, str(body.get("task_id")))
+        case "reused_recording":
+            tasks.note_reused(hub, conn, agent, body)
         case "give_up":
             tasks.give_up(hub, conn, agent, body)
         case "review":

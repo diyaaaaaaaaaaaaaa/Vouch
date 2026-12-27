@@ -190,3 +190,19 @@ def review(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -
     hub.log(conn, agent["agent_id"], "review", "reviewed a hired job",
             {"job_id": given.job_id, "value": given.value, "review": record})
     return Reply()
+
+
+def note_reused(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> None:
+    """A replaying agent says its recorded answer no longer matches the question."""
+    task = store.get_task(conn, str(body.get("task_id")))
+    part = conn.execute(
+        "SELECT 1 FROM steps WHERE task_id = ? AND agent_id = ?",
+        (str(body.get("task_id")), agent["agent_id"]),
+    ).fetchone()
+    if not task or task["mode"] != "replay" or not part:
+        raise Refused("you are not replaying that task", 404)
+    # Fixed words chosen here: nothing the agent wrote is shown.
+    what = "scores" if body.get("what") == "scores" else "the question"
+    changed = "scores have" if what == "scores" else "the question has"
+    update(conn, "tasks", "task_id", task["task_id"],
+           reused=f"Recorded answer reused; {changed} changed since recording.")
