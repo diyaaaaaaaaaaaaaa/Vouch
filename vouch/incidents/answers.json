@@ -1,0 +1,6 @@
+{
+  "checkout": "db_pool_size",
+  "slow_api": "request_timeout_ms",
+  "rate_limit": "rate_limit_rps",
+  "queue_workers": "queue_workers"
+}

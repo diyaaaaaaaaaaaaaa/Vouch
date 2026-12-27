@@ -1,0 +1,26 @@
+{
+  "case_id": "slow_api",
+  "title": "Product search timing out",
+  "report": "Product search returns a timeout error for every visitor since the last release.",
+  "load": {"response_ms": 250},
+  "deployment_changes": [
+    {"setting": "log_level", "previous": "warning", "current": "info"},
+    {"setting": "compression_level", "previous": 5, "current": 6},
+    {"setting": "request_timeout_ms", "previous": 3000, "current": 100},
+    {"setting": "max_upload_mb", "previous": 10, "current": 20}
+  ],
+  "allowed_settings": {
+    "log_level": {"values": ["debug", "info", "warning", "error"]},
+    "compression_level": {"min": 1, "max": 9},
+    "request_timeout_ms": {"min": 100, "max": 10000},
+    "max_upload_mb": {"min": 5, "max": 100}
+  },
+  "logs": [
+    {"id": "L01", "time": "2026-12-02T14:00:00Z", "level": "INFO", "event": "request", "message": "Search answered in 250 ms"},
+    {"id": "L02", "time": "2026-12-02T14:05:00Z", "level": "INFO", "event": "deploy", "message": "Deployment 143 finished and new configuration is live"},
+    {"id": "L03", "time": "2026-12-02T14:05:10Z", "level": "WARN", "event": "monitor", "message": "Memory usage is high on search server 2"},
+    {"id": "L04", "time": "2026-12-02T14:05:30Z", "level": "ERROR", "event": "request", "message": "Search aborted: request exceeded the 100 ms timeout"},
+    {"id": "L05", "time": "2026-12-02T14:06:00Z", "level": "INFO", "event": "upstream", "message": "Search index replied normally after 250 ms"},
+    {"id": "L06", "time": "2026-12-02T14:06:20Z", "level": "ERROR", "event": "request", "message": "Search aborted: request exceeded the 100 ms timeout"}
+  ]
+}

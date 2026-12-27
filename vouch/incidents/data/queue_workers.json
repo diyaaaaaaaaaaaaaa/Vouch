@@ -1,0 +1,27 @@
+{
+  "case_id": "queue_workers",
+  "title": "Order emails failing",
+  "report": "Customers are not receiving order emails. The email provider has been slow lately.",
+  "load": {"jobs_per_second": 40, "job_ms": 200},
+  "deployment_changes": [
+    {"setting": "retry_delay_ms", "previous": 1000, "current": 2000},
+    {"setting": "email_template_version", "previous": 3, "current": 4},
+    {"setting": "queue_workers", "previous": 20, "current": 4},
+    {"setting": "metrics_interval_seconds", "previous": 60, "current": 30}
+  ],
+  "allowed_settings": {
+    "retry_delay_ms": {"min": 500, "max": 5000},
+    "email_template_version": {"min": 1, "max": 5},
+    "queue_workers": {"min": 1, "max": 50},
+    "metrics_interval_seconds": {"min": 10, "max": 300}
+  },
+  "logs": [
+    {"id": "L01", "time": "2026-12-04T08:00:00Z", "level": "INFO", "event": "traffic", "message": "Email queue receiving 40 jobs per second"},
+    {"id": "L02", "time": "2026-12-04T08:20:00Z", "level": "INFO", "event": "deploy", "message": "Deployment 145 finished and new configuration is live"},
+    {"id": "L03", "time": "2026-12-04T08:20:05Z", "level": "INFO", "event": "startup", "message": "Email queue started with 4 workers"},
+    {"id": "L04", "time": "2026-12-04T08:20:30Z", "level": "WARN", "event": "email", "message": "Email provider responded slowly (900 ms); message accepted"},
+    {"id": "L05", "time": "2026-12-04T08:21:00Z", "level": "INFO", "event": "job", "message": "Email job finished in 200 ms"},
+    {"id": "L06", "time": "2026-12-04T08:22:00Z", "level": "ERROR", "event": "job", "message": "Email job expired in the queue before a worker picked it up"},
+    {"id": "L07", "time": "2026-12-04T08:23:00Z", "level": "ERROR", "event": "job", "message": "Email job expired in the queue before a worker picked it up"}
+  ]
+}

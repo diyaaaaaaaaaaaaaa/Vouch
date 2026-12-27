@@ -1,0 +1,35 @@
+{
+  "case_id": "checkout",
+  "title": "Checkout failing after a deployment",
+  "report": "Since this morning's release many customers cannot finish checkout. Support suspects the payment provider.",
+  "load": {"traffic_rps": 400, "query_ms": 40},
+  "deployment_changes": [
+    {"setting": "log_level", "previous": "info", "current": "debug"},
+    {"setting": "checkout_button_color", "previous": "blue", "current": "green"},
+    {"setting": "cache_ttl_seconds", "previous": 300, "current": 600},
+    {"setting": "db_pool_size", "previous": 50, "current": 5},
+    {"setting": "http_keepalive_seconds", "previous": 30, "current": 60},
+    {"setting": "payment_provider_timeout_ms", "previous": 5000, "current": 4000}
+  ],
+  "allowed_settings": {
+    "log_level": {"values": ["debug", "info", "warning", "error"]},
+    "checkout_button_color": {"values": ["blue", "green", "grey"]},
+    "cache_ttl_seconds": {"min": 60, "max": 3600},
+    "db_pool_size": {"min": 1, "max": 100},
+    "http_keepalive_seconds": {"min": 10, "max": 120},
+    "payment_provider_timeout_ms": {"min": 3000, "max": 10000}
+  },
+  "logs": [
+    {"id": "L01", "time": "2026-12-01T09:52:10Z", "level": "WARN", "event": "payment", "message": "Payment provider responded slowly (2600 ms); payment succeeded"},
+    {"id": "L02", "time": "2026-12-01T09:55:00Z", "level": "INFO", "event": "traffic", "message": "Checkout traffic steady at 400 requests per second"},
+    {"id": "L03", "time": "2026-12-01T10:00:00Z", "level": "INFO", "event": "deploy", "message": "Deployment 142 finished and new configuration is live"},
+    {"id": "L04", "time": "2026-12-01T10:00:05Z", "level": "INFO", "event": "startup", "message": "Database connection pool started with 5 connections"},
+    {"id": "L05", "time": "2026-12-01T10:00:20Z", "level": "DEBUG", "event": "query", "message": "Order query completed in 40 ms"},
+    {"id": "L06", "time": "2026-12-01T10:00:31Z", "level": "WARN", "event": "pool", "message": "All 5 database connections busy; requests are queueing"},
+    {"id": "L07", "time": "2026-12-01T10:00:45Z", "level": "ERROR", "event": "request", "message": "Checkout failed: timed out waiting for a database connection"},
+    {"id": "L08", "time": "2026-12-01T10:01:02Z", "level": "WARN", "event": "payment", "message": "Payment provider responded slowly (2550 ms); payment succeeded"},
+    {"id": "L09", "time": "2026-12-01T10:01:30Z", "level": "ERROR", "event": "request", "message": "Checkout failed: timed out waiting for a database connection"},
+    {"id": "L10", "time": "2026-12-01T10:02:00Z", "level": "INFO", "event": "traffic", "message": "Checkout traffic steady at 400 requests per second"},
+    {"id": "L11", "time": "2026-12-01T10:02:15Z", "level": "ERROR", "event": "monitor", "message": "Checkout error rate is 68 percent over the last minute"}
+  ]
+}

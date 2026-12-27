@@ -1,0 +1,26 @@
+{
+  "case_id": "rate_limit",
+  "title": "Mobile app requests being rejected",
+  "report": "Mobile users see 'too many requests' errors even during a normal afternoon.",
+  "load": {"traffic_rps": 300},
+  "deployment_changes": [
+    {"setting": "session_ttl_seconds", "previous": 3600, "current": 7200},
+    {"setting": "rate_limit_rps", "previous": 500, "current": 100},
+    {"setting": "log_format", "previous": "text", "current": "json"},
+    {"setting": "ui_theme", "previous": "light", "current": "dark"}
+  ],
+  "allowed_settings": {
+    "session_ttl_seconds": {"min": 600, "max": 86400},
+    "rate_limit_rps": {"min": 50, "max": 1000},
+    "log_format": {"values": ["text", "json"]},
+    "ui_theme": {"values": ["light", "dark"]}
+  },
+  "logs": [
+    {"id": "L01", "time": "2026-12-03T15:00:00Z", "level": "INFO", "event": "traffic", "message": "API gateway receiving 300 requests per second"},
+    {"id": "L02", "time": "2026-12-03T15:10:00Z", "level": "INFO", "event": "deploy", "message": "Deployment 144 finished and new configuration is live"},
+    {"id": "L03", "time": "2026-12-03T15:10:08Z", "level": "WARN", "event": "monitor", "message": "TLS certificate expires in 20 days"},
+    {"id": "L04", "time": "2026-12-03T15:10:15Z", "level": "ERROR", "event": "request", "message": "Request rejected: rate limit of 100 per second exceeded"},
+    {"id": "L05", "time": "2026-12-03T15:11:00Z", "level": "INFO", "event": "traffic", "message": "API gateway receiving 300 requests per second"},
+    {"id": "L06", "time": "2026-12-03T15:11:30Z", "level": "ERROR", "event": "request", "message": "Request rejected: rate limit of 100 per second exceeded"}
+  ]
+}
