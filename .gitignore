@@ -22,3 +22,8 @@ __pycache__/
 # Frontend (later phases)
 node_modules/
 dist/
+
+# Hub and demo data: database, hub key, tokens, agent keys
+data/
+*.token
+*.session

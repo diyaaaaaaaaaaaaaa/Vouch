@@ -23,6 +23,28 @@ def _hash_entry(entry: dict[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def make_entry(
+    index: int,
+    prev_hash: str,
+    actor: str,
+    action: str,
+    reason: str,
+    details: dict[str, Any],
+    now_ms: int,
+) -> dict[str, Any]:
+    entry = {
+        "index": index,
+        "time_ms": now_ms,
+        "actor": actor,
+        "action": action,
+        "reason": reason,
+        "details": copy.deepcopy(details),  # later edits by the caller must not leak in
+        "prev_hash": prev_hash,
+    }
+    entry["hash"] = _hash_entry(entry)
+    return entry
+
+
 def append_entry(
     log: list[dict[str, Any]],
     actor: str,
@@ -31,16 +53,8 @@ def append_entry(
     details: dict[str, Any],
     now_ms: int,
 ) -> dict[str, Any]:
-    entry = {
-        "index": len(log),
-        "time_ms": now_ms,
-        "actor": actor,
-        "action": action,
-        "reason": reason,
-        "details": copy.deepcopy(details),  # later edits by the caller must not leak in
-        "prev_hash": log[-1]["hash"] if log else FIRST_PREV_HASH,
-    }
-    entry["hash"] = _hash_entry(entry)
+    prev_hash = log[-1]["hash"] if log else FIRST_PREV_HASH
+    entry = make_entry(len(log), prev_hash, actor, action, reason, details, now_ms)
     log.append(entry)
     return entry
 

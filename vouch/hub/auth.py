@@ -1,0 +1,87 @@
+"""Who is calling: the operator or an owner. Agents are handled in sessions.py."""
+
+import hashlib
+import hmac
+import secrets
+import sqlite3
+from dataclasses import dataclass
+
+from vouch.core.identity.keys import is_signed_by
+from vouch.core.identity.messages import is_fresh
+from vouch.hub import constants
+from vouch.hub.db import SqlNonceStore
+from vouch.hub.state import Hub, Refused
+
+LOGIN_PURPOSE = "vouch-login"
+
+
+@dataclass(frozen=True)
+class Actor:
+    role: str  # "operator" or "owner"
+    owner_id: str | None = None
+
+    @property
+    def name(self) -> str:
+        return self.owner_id or self.role
+
+
+def hash_token(token: str) -> str:
+    """Only hashes are stored, so a copy of the database holds no usable tokens."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def load_operator_token(hub: Hub) -> tuple[str, str]:
+    """Returns the token and where it came from. The token itself is never printed."""
+    if hub.settings.operator_token:
+        return hub.settings.operator_token, "the VOUCH_OPERATOR_TOKEN setting (.env)"
+    path = hub.settings.data_dir / "operator.token"
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip(), str(path)
+
+
+def actor_from_token(
+    hub: Hub, conn: sqlite3.Connection, operator_token: str, token: str
+) -> Actor:
+    if token and hmac.compare_digest(token.encode("utf-8"), operator_token.encode("utf-8")):
+        return Actor("operator")
+    row = conn.execute(
+        "SELECT * FROM owner_logins WHERE token_hash = ?", (hash_token(token),)
+    ).fetchone()
+    if not row or row["expires_ms"] < hub.clock():
+        raise Refused("sign in first", 401)
+    return Actor("owner", row["owner_id"])
+
+
+def owner_sign_in(hub: Hub, conn: sqlite3.Connection, body: dict, create: bool) -> str:
+    """The owner proves it holds its key. Google sign-in arrives in Phase 5."""
+    request, signature = body.get("request"), body.get("signature")
+    if not isinstance(request, dict) or set(request) != {"owner_id", "name", "nonce", "timestamp"}:
+        raise Refused("request needs owner_id, name, nonce and timestamp", 400)
+    owner_id, name = request["owner_id"], request["name"]
+    if not all(isinstance(value, str) for value in (owner_id, name, request["nonce"])):
+        raise Refused("owner_id, name and nonce must be text", 400)
+    if not isinstance(signature, str) or not is_signed_by(
+        LOGIN_PURPOSE, request, signature, owner_id
+    ):
+        raise Refused("owner signature is not valid", 401)
+    if type(request["timestamp"]) is not int or not is_fresh(request["timestamp"], hub.clock()):
+        raise Refused("timestamp is more than 60 seconds off", 401)
+    if not SqlNonceStore(conn).use(LOGIN_PURPOSE, request["nonce"]):
+        raise Refused("nonce already used", 401)
+
+    known = conn.execute("SELECT 1 FROM owners WHERE owner_id = ?", (owner_id,)).fetchone()
+    if not known:
+        if not create:
+            raise Refused("unknown owner", 401)
+        conn.execute(
+            "INSERT INTO owners (owner_id, name, is_test, created_ms) VALUES (?, ?, 1, ?)",
+            (owner_id, name[:64], hub.clock()),
+        )
+        hub.log(conn, owner_id, "test_owner_created", "clearly labelled test owner")
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        "INSERT INTO owner_logins VALUES (?, ?, ?)",
+        (hash_token(token), owner_id, hub.clock() + constants.OWNER_LOGIN_MS),
+    )
+    return token

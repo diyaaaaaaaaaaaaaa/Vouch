@@ -41,6 +41,8 @@ class History:
     paused: bool = False
     quarantined: bool = False
     revoked: bool = False
+    # Jobs before this position were forgiven when the operator released the agent.
+    quarantine_from: int = 0
 
 
 def counted_passes(history: History, skill: str | None = None) -> int:
@@ -112,7 +114,8 @@ def record_job(
 
 def should_quarantine(history: History) -> bool:
     # Uncounted passes take no place, so cheap jobs cannot push failures out.
-    recent = [job for job in history.jobs if job.counted][-constants.QUARANTINE_WINDOW:]
+    since_release = history.jobs[history.quarantine_from:]
+    recent = [job for job in since_release if job.counted][-constants.QUARANTINE_WINDOW:]
     bad = sum(constants.QUARANTINE_BAD.get(job.outcome.value, 0) for job in recent)
     return bad >= constants.QUARANTINE_LIMIT
 

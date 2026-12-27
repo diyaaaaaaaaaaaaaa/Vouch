@@ -1,0 +1,71 @@
+"""Signed agent sessions. Two live sessions for one agent mean its key is shared."""
+
+import secrets
+import sqlite3
+
+from vouch.core.identity.messages import verify_message
+from vouch.hub import constants, controls, steps, store
+from vouch.hub.auth import hash_token
+from vouch.hub.db import SqlNonceStore, update
+from vouch.hub.state import Hub, Refused, Reply
+
+
+def open_session(hub: Hub, conn: sqlite3.Connection, message: dict) -> Reply:
+    sender = message.get("sender")
+    agent = store.get_agent(conn, sender) if isinstance(sender, str) else None
+    if agent is None:
+        raise Refused("unknown agent", 401)
+    check = verify_message(message, sender, hub.clock(), SqlNonceStore(conn))
+    right_kind = message.get("type") == "session_open" and message.get("recipient") == hub.hub_id
+    if not check.ok or not right_kind:
+        # Suspicion only: anyone can send junk in an agent's name. A person is told.
+        reason = check.reason or "not a session request for this hub"
+        controls.alert(hub, conn, f"refused session: {reason}",
+                       agent_id=sender, owner_id=agent["owner_id"])
+        return Reply(401, {"reason": reason})
+    if agent["revoked_by"] or agent["replaced_by"]:
+        raise Refused("this agent's key is revoked")
+
+    live_since = hub.clock() - constants.LIVE_SESSION_MS
+    live = conn.execute(
+        "SELECT 1 FROM sessions WHERE agent_id = ? AND closed = 0 AND last_seen_ms >= ?",
+        (sender, live_since),
+    ).fetchone()
+    close_all(conn, sender)
+    if live:
+        _pause_for_second_session(hub, conn, agent)
+        return Reply(409, {"reason": "a second live session: the agent is now paused"})
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        "INSERT INTO sessions (token_hash, agent_id, last_seen_ms) VALUES (?, ?, ?)",
+        (hash_token(token), sender, hub.clock()),
+    )
+    hub.log(conn, sender, "session_open", "signed session opened")
+    return Reply(200, {"token": token})
+
+
+def _pause_for_second_session(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
+    update(conn, "agents", "agent_id", agent["agent_id"], paused_by="safety")
+    controls.alert(hub, conn, "paused: a second live session used this agent's key",
+                   agent_id=agent["agent_id"], owner_id=agent["owner_id"])
+    # A safety pause never adds a penalty.
+    steps.release_agent_steps(hub, conn, agent["agent_id"], False, False, "safety pause")
+
+
+def close_all(conn: sqlite3.Connection, agent_id: str) -> None:
+    conn.execute("UPDATE sessions SET closed = 1 WHERE agent_id = ?", (agent_id,))
+
+
+def close_session(conn: sqlite3.Connection, token: str) -> None:
+    conn.execute("UPDATE sessions SET closed = 1 WHERE token_hash = ?", (hash_token(token),))
+
+
+def agent_for_token(hub: Hub, conn: sqlite3.Connection, token: str) -> sqlite3.Row:
+    """Also notes that the session is still alive."""
+    row = conn.execute(
+        "SELECT * FROM sessions WHERE token_hash = ? AND closed = 0", (hash_token(token),)
+    ).fetchone()
+    if not row:
+        raise Refused("no open session", 401)
+    update(conn, "sessions", "token_hash", row["token_hash"], last_seen_ms=hub.clock())
+    return store.get_agent(conn, row["agent_id"])
