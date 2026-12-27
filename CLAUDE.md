@@ -75,7 +75,6 @@ A person approves the final report but never picks agents.
 ## Architecture
 
 - Python + FastAPI hub; SQLite written only by the hub; React + Vite frontend.
-  **No UI until the user sends design specs.**
 - Each agent is a separate program with its own private key and a small custom loop.
   No agent framework.
 - All communication is signed, structured JSON through the hub. Agents never talk
@@ -261,8 +260,9 @@ All numbers live in `vouch/core/reputation/constants.py`.
 - Every action goes into a hash-linked log with the reasons actually used. Refused
   requests are logged too.
 - `/log/verify` answers two questions separately: is the log chain whole, and do
-  the saved jobs, identity violations and reviews match the log (naming the first
-  mismatch).
+  the saved jobs, identity violations, reviews and agents' pause, quarantine and
+  revoke flags match the log (naming the first mismatch). Those flags change only
+  through `controls.set_flags`, which logs `agent_state`.
 
 ## Hub rules (Phase 2, built)
 
@@ -311,8 +311,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
 Scripted, repeatable, run by command and dashboard button through the same code, each
 from a clean seeded state. Levels: basic / hard / known gap.
 
-- Impersonation: victim's ID with the wrong key / replayed old message and look-alike
-  name / stolen key works until revoked.
+- Impersonation: victim's ID with the wrong key / replayed old message / stolen key
+  works until revoked, and a near-copy name can be registered.
 - Fake reviews: no completed job / five accounts with different owners / skilled
   colluding accounts.
 - Bad work: a newcomer returns an empty answer on a probation task / an agent earns
@@ -369,8 +369,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
 5. Frontend (includes Google sign-in). 6. Vouching (only after all three attacks work: a trusted agent backs a
 newcomer and loses reputation if it fails). 7. Hosting and documents.
 
-Phase 4 was built before Phase 3. Status: phases 1 to 4 built; the user records the
-live run next. No frontend until the user sends design specs.
+Phase 4 was built before Phase 3. Status: phases 1 to 5 built. Google sign-in was
+left out of Phase 5.
 
 ## Commands
 
@@ -387,4 +387,29 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python -m vouch.agents.check          # key present? no call
 .\.venv\Scripts\python -m vouch.run probation --mode replay
 .\.venv\Scripts\python -m vouch.run checkout --mode replay
+.\.venv\Scripts\python -m vouch.run dashboard --mode replay     # or scripted, live
+.\.venv\Scripts\python -m vouch.run view --data data
+cd web; npm test; npm run build
 ```
+
+## Dashboard (Phase 5, built)
+
+- Source in `web/` (React, TypeScript, plain CSS from tokens). Built into
+  `vouch/hub/web_dist`, which is committed: judges need no Node. Rebuild after every
+  change. `design-ref/` is never committed.
+- `vouch/dashboard.py` runs `vouch.run dashboard --mode replay|scripted|live` and
+  `vouch.run view --data <folder>`. Folders live in `dashboard-data/`. **Nothing ever
+  writes to `data/`**; `view` works on a temporary copy without keys or the token.
+- Every number on screen comes from the hub. Agent text is plain text only. Mode is
+  always shown; a saved run shows the mode it was made in. The report is "not
+  verified". Attack playback is labelled as a finished run.
+- Demo operator (`POST /auth/demo-operator`): demo mode, 127.0.0.1, matching Host and
+  Origin; token in memory on both sides. Visitors can read; controls need it.
+- Replay: recordings are numbered per task. A missing one parks only that replay task
+  (`needs_person`, "This path was not recorded...", no penalty). A changed question or
+  changed scores is a calm note, not an error. LIVE is still never a fallback.
+- `POST /attacks` (operator) runs one attack at a time as `python -m vouch.attacks`.
+- Plain words and short sentences. Status is always a mark and a word. Works at 1440
+  and 1024px, readable at 500px, respects reduced motion.
+- Not built: Google sign-in, owner accounts and registration screens. Phase 6
+  (vouching) is still to be decided.
