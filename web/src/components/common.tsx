@@ -1,0 +1,84 @@
+import { ReactNode, useState } from "react";
+import type { Agent } from "../types";
+
+type Tone = "good" | "bad" | "warn" | "info" | "plain";
+const MARKS: Record<Tone, string> = { good: "✔", bad: "✖", warn: "!", info: "●", plain: "○" };
+
+/* Status is a mark and a word, so it never depends on colour. */
+export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <span className={`status ${tone}`}>
+      <span aria-hidden="true">{MARKS[tone]}</span>
+      {children}
+    </span>
+  );
+}
+
+const AGENT_TONES: Record<string, Tone> = {
+  active: "good", probation: "info", paused: "warn", quarantined: "bad", revoked: "bad",
+};
+
+export function AgentStatus({ status }: { status: string }) {
+  return <Status tone={AGENT_TONES[status] ?? "plain"}>{status}</Status>;
+}
+
+/* The short name; the full ID only when asked for. */
+export function Name({ agents, id }: { agents: Agent[]; id: string | null }) {
+  const [full, setFull] = useState(false);
+  const found = agents.find((a) => a.profile.agent_id === id);
+  return (
+    <>
+      <strong>{found?.profile.name ?? "an agent"}</strong>
+      {id && (
+        <button className="btn link small id" onClick={() => setFull(!full)} aria-expanded={full}>
+          {full ? ` ${id}` : " ID"}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="panel stack">
+      <h3>{title}</h3>
+      <div className="muted">{children}</div>
+    </div>
+  );
+}
+
+export function HubDown() {
+  return (
+    <div className="banner bad" role="alert">
+      <strong>The hub is not answering.</strong> Start it again in your terminal, for example with{" "}
+      <code>.\.venv\Scripts\python -m vouch.run dashboard --mode replay</code>. This page will
+      reconnect by itself.
+    </div>
+  );
+}
+
+export function Dialog({ label, onClose, children }: {
+  label: string; onClose: () => void; children: ReactNode;
+}) {
+  return (
+    <div className="shade" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="card dialog stack" role="dialog" aria-modal="true" aria-label={label}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Confirm({ question, yes, onYes, onNo }: {
+  question: string; yes: string; onYes: () => void; onNo: () => void;
+}) {
+  return (
+    <Dialog label={question} onClose={onNo}>
+      <h3>{question}</h3>
+      <div className="row">
+        <button className="btn stop" onClick={onYes}>{yes}</button>
+        <button className="btn" onClick={onNo} autoFocus>Keep it</button>
+      </div>
+    </Dialog>
+  );
+}
