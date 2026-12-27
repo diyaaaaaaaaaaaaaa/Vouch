@@ -45,13 +45,19 @@ def _step_order(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> dict:
     return hub.signed_order(step["agent_id"], "work", step["task_id"], body)
 
 
+def _listed_fields(hub: Hub, step: sqlite3.Row) -> dict:
+    rules = hub.task_type["skills"][step["skill"]]
+    listed = (*rules.required_output_fields, *rules.optional_output_fields)
+    return {name: value for name, value in steps.output_of(step).items() if name in listed}
+
+
 def _lead_order(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row) -> dict:
     task_id = task["task_id"]
     if task["state"] == "planning":
         body = {"task_id": task_id, "skills": steps.needed_skills(hub, conn, task_id)}
         return hub.signed_order(task["lead_id"], "plan_needed", task_id, body)
     findings = [
-        {"skill": step["skill"], "output": steps.output_of(step), "check": step["check_reason"]}
+        {"skill": step["skill"], "output": _listed_fields(hub, step), "check": step["check_reason"]}
         for step in store.steps_of(conn, task_id)
         if step["state"] == "done"
     ]

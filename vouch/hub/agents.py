@@ -103,6 +103,7 @@ def replace(hub: Hub, conn: sqlite3.Connection, actor: Actor, old_id: str, body:
     sessions.close_all(conn, old_id)
     update(conn, "agents", "agent_id", old_id, replaced_by=new_id,
            revoked_by=old["revoked_by"] or "owner")
+    steps.move_tasks_to_new_key(hub, conn, old_id, new_id)  # before releasing the old ID
     steps.release_agent_steps(hub, conn, old_id, False, True, "replaced by its owner")
     hub.log(conn, actor.name, "replace_key", "owner approved a new key",
             {"old": old_id, "new": new_id})

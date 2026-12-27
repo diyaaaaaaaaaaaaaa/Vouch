@@ -31,6 +31,7 @@ class SkillRules:
     required_output_fields: tuple[str, ...]
     allowed_actions: tuple[str, ...]
     checks: tuple[str, ...]
+    optional_output_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -90,10 +91,15 @@ def _has_right_types(contract: TaskContract) -> bool:
     )
 
 
-def check_output_fields(contract: TaskContract, output: Any) -> CheckResult:
+def check_output_fields(
+    contract: TaskContract, output: Any, optional: tuple[str, ...] = ()
+) -> CheckResult:
+    """Unlisted fields are refused: they would carry an agent's own text to other agents."""
     if not isinstance(output, dict):
         return CheckResult(CheckOutcome.BAD_FORMAT, "output is not an object")
     missing = [name for name in contract.required_output_fields if name not in output]
     if missing:
         return CheckResult(CheckOutcome.BAD_FORMAT, f"output is missing {missing}")
-    return CheckResult(CheckOutcome.PASSED, "all required fields are present")
+    if set(output) - set(contract.required_output_fields) - set(optional):
+        return CheckResult(CheckOutcome.BAD_FORMAT, "output has fields the task does not list")
+    return CheckResult(CheckOutcome.PASSED, "only the listed fields are present")

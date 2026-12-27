@@ -10,7 +10,7 @@ CHOICE_MARGIN = 10.0  # the lead may pick anyone this close to the top score
 
 # Time limits, in milliseconds
 LIVE_SESSION_MS = 30_000  # a session seen this recently is "live"
-OFFER_MS = 120_000
+OFFER_MS = 30_000  # short, so an offline agent holds nothing up
 WORK_MS = 300_000
 AI_LIMIT_EXTENSION_MS = 300_000
 LEAD_MS = 300_000  # for the lead to plan or to write the report

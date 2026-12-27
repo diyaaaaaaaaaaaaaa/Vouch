@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE TABLE IF NOT EXISTS steps (
     step_id TEXT PRIMARY KEY, task_id TEXT, skill TEXT, agent_id TEXT, hired_by TEXT,
     state TEXT, attempt INTEGER DEFAULT 1, extended INTEGER DEFAULT 0,
-    revision INTEGER DEFAULT 0, earlier_invented INTEGER DEFAULT 0, contract TEXT,
+    revision INTEGER DEFAULT 0, contract TEXT,
     permit TEXT, output TEXT, deadline_ms INTEGER, check_outcome TEXT, check_reason TEXT);
 CREATE TABLE IF NOT EXISTS discovery_runs (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, skill TEXT, at_ms INTEGER,

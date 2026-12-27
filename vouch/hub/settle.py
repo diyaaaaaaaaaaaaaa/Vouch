@@ -2,10 +2,10 @@
 
 import sqlite3
 
-from vouch.core.contracts import CheckOutcome, CheckResult
+from vouch.core.contracts import CheckOutcome
 from vouch.core.reputation.scoring import score_for_skill
 from vouch.core.reputation.standing import JobOutcome, apply_identity_violation, record_job
-from vouch.hub import constants, controls, steps, store
+from vouch.hub import controls, steps, store
 from vouch.hub.db import update
 from vouch.hub.state import Hub
 
@@ -59,8 +59,6 @@ def finalize(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
 
     if worker["state"] == "submitted":  # already settled if only the verifier was replaced
         result = hub.task_type["check"](steps.contract_of(worker), steps.output_of(worker))
-        if worker["earlier_invented"]:  # revising does not undo a made-up quote
-            result = CheckResult(CheckOutcome.INVENTED_EVIDENCE, "an invented quote was submitted")
         to_release.append(
             record(hub, conn, worker, JobOutcome(result.outcome.value), result.reason)
         )
@@ -71,15 +69,11 @@ def finalize(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
 
     worker_passed = steps.live_step(conn, task_id, hub.worker_skill) is not None
     if not worker_passed:
-        # A correct "disagree" passes, but the next cause needs a new verdict.
+        # A new worker gets its own chance to revise, and needs a new verdict.
+        update(conn, "tasks", "task_id", task_id, revised=0)
         if verdict.outcome is CheckOutcome.PASSED:
             update(conn, "steps", "step_id", verifier["step_id"], state="superseded")
-        steps.ask_for_plan(hub, conn, task_id)
-    elif verdict.outcome is not CheckOutcome.PASSED:
-        steps.ask_for_plan(hub, conn, task_id)
-    else:
-        update(conn, "tasks", "task_id", task_id, state="reporting",
-               lead_deadline_ms=hub.clock() + constants.LEAD_MS)
+    steps.move_on(hub, conn, task_id)
     for agent_id in filter(None, to_release):
         steps.release_agent_steps(hub, conn, agent_id, True, False, "quarantined")
 

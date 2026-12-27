@@ -11,6 +11,7 @@ from vouch.hub.db import update
 from vouch.hub.state import Hub, Refused, new_id
 
 OPEN_STATES = ("waiting", "offered", "working", "submitted")
+ACTIVE_TASK_STATES = ("triage", "planning", "working", "reporting")
 
 
 def live_step(conn: sqlite3.Connection, task_id: str, skill: str) -> sqlite3.Row | None:
@@ -141,13 +142,13 @@ def submit(
         failed_delivery(hub, conn, step, result)
         return
 
-    invented = result.outcome is CheckOutcome.INVENTED_EVIDENCE
     update(conn, "steps", "step_id", step["step_id"], state="submitted",
-           output=json.dumps(message),
-           earlier_invented=int(step["earlier_invented"] or invented))
+           output=json.dumps(message))
     step = store.get_step(conn, step["step_id"])
     task = store.get_task(conn, step["task_id"])
-    if task["probation"] or step["skill"] == hub.lead_skill:
+    if result.outcome is CheckOutcome.INVENTED_EVIDENCE:
+        _reject_invented(hub, conn, step, result)  # never forwarded, never revised
+    elif task["probation"] or step["skill"] == hub.lead_skill:
         _settle_at_once(hub, conn, task, step, result)
     elif step["skill"] == hub.worker_skill:
         _after_worker(hub, conn, task)
@@ -155,17 +156,25 @@ def submit(
         _after_verifier(hub, conn, task, step)
 
 
+def _reject_invented(
+    hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row, result: CheckResult
+) -> None:
+    released = settle.record(hub, conn, step, JobOutcome.INVENTED_EVIDENCE, result.reason)
+    _replace(hub, conn, store.get_step(conn, step["step_id"]))
+    if released:
+        release_agent_steps(hub, conn, released, True, False, "quarantined")
+
+
 def _settle_at_once(
     hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row, step: sqlite3.Row, result: CheckResult
 ) -> None:
     """Probation jobs and the lead's timeline do not wait for a verifier."""
     outcome = JobOutcome(result.outcome.value)
-    passed = outcome is JobOutcome.PASSED
     released = settle.record(hub, conn, step, outcome, result.reason)
     if task["probation"]:
         update(conn, "tasks", "task_id", task["task_id"], state="done")
-    elif passed:
-        ask_for_plan(hub, conn, task["task_id"])
+    elif outcome is JobOutcome.PASSED:
+        move_on(hub, conn, task["task_id"])
     else:
         hire_next_lead(hub, conn, task["task_id"])
     if released:
@@ -275,12 +284,13 @@ def _replace(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> None:
         hire_next_lead(hub, conn, task["task_id"])
         return
     if step["skill"] == hub.worker_skill:
+        update(conn, "tasks", "task_id", task["task_id"], revised=0)
         # A verdict on work that no longer exists must be given again.
         verifier = live_step(conn, task["task_id"], hub.verifier_skill)
         if verifier and verifier["state"] in ("offered", "working", "submitted"):
             update(conn, "steps", "step_id", verifier["step_id"], state="waiting",
                    output=None, contract=None, permit=None, deadline_ms=None)
-    ask_for_plan(hub, conn, task["task_id"])
+    move_on(hub, conn, task["task_id"])
 
 
 def needed_skills(hub: Hub, conn: sqlite3.Connection, task_id: str) -> list[str]:
@@ -293,31 +303,103 @@ def needs_person(hub: Hub, conn: sqlite3.Connection, task_id: str, why: str) -> 
     controls.alert(hub, conn, f"task {task_id} needs a person: {why}")
 
 
-def ask_for_plan(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
-    for skill in needed_skills(hub, conn, task_id):
+def lead_can_act(conn: sqlite3.Connection, task: sqlite3.Row) -> bool:
+    lead = store.get_agent(conn, task["lead_id"])
+    return not (
+        lead["paused_by"] or lead["quarantined"] or lead["revoked_by"] or lead["replaced_by"]
+    )
+
+
+def _set_state(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row, state: str) -> None:
+    if task["state"] == state:
+        return  # keep the running deadline
+    waits_for_lead = state in ("planning", "reporting")
+    deadline = hub.clock() + constants.LEAD_MS if waits_for_lead else None
+    update(conn, "tasks", "task_id", task["task_id"], state=state, lead_deadline_ms=deadline)
+
+
+def move_on(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
+    """Work out from the saved steps what a task waits for next.
+
+    A task that needs a person stays that way until the operator continues it.
+    """
+    task = store.get_task(conn, task_id)
+    if task["probation"] or task["state"] not in ACTIVE_TASK_STATES:
+        return
+    timeline = live_step(conn, task_id, hub.lead_skill)
+    if not lead_can_act(conn, task) or timeline is None:
+        hire_next_lead(hub, conn, task_id)
+        return
+    if timeline["state"] != "done":
+        _set_state(hub, conn, task, "triage")
+        return
+    needed = needed_skills(hub, conn, task_id)
+    for skill in needed:
         if not discovery.rank(hub, conn, skill, task_id):
             needs_person(hub, conn, task_id, f"no eligible agent for {skill}")
             return
-    update(conn, "tasks", "task_id", task_id, state="planning",
-           lead_deadline_ms=hub.clock() + constants.LEAD_MS)
+    if needed:
+        _set_state(hub, conn, task, "planning")
+        return
+    hired = hub.task_type["skill_order"][1:]
+    finished = all(live_step(conn, task_id, skill)["state"] == "done" for skill in hired)
+    _set_state(hub, conn, task, "reporting" if finished else "working")
 
 
 def hire_next_lead(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
-    """The hub, not an agent, chooses leads: top ranked."""
-    candidates = discovery.rank(hub, conn, hub.lead_skill, task_id)
+    """The hub, not an agent, chooses leads: top ranked and able to act."""
     task = store.get_task(conn, task_id)
-    candidates = [c for c in candidates if c["agent_id"] != task["lead_id"]]
+    if task["state"] not in ACTIVE_TASK_STATES:
+        return
+    candidates = discovery.rank(hub, conn, hub.lead_skill, task_id)
     if not candidates:
-        needs_person(hub, conn, task_id, "no other eligible lead")
+        needs_person(hub, conn, task_id, "no eligible lead")
         return
     lead_id = candidates[0]["agent_id"]
-    update(conn, "tasks", "task_id", task_id, lead_id=lead_id)
+    # "working" for a moment, so move_on starts a fresh deadline for the new lead.
+    update(conn, "tasks", "task_id", task_id, lead_id=lead_id, state="working",
+           lead_deadline_ms=None)
     discovery.record_choice(hub, conn, task_id, hub.lead_skill, candidates, lead_id,
-                            "top ranked replacement lead", "hub")
-    timeline = live_step(conn, task_id, hub.lead_skill)
-    if timeline is None or timeline["state"] != "done":
+                            "top ranked eligible lead", "hub")
+    if live_step(conn, task_id, hub.lead_skill) is None:
         update(conn, "tasks", "task_id", task_id, state="triage")
         create_step(hub, conn, task_id, hub.lead_skill, lead_id, None, "offered")
+    else:
+        move_on(hub, conn, task_id)
+
+
+def continue_task(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
+    """The operator's way out of "needs_person". Finished steps are not repeated."""
+    task = store.get_task(conn, task_id)
+    if not task or task["state"] != "needs_person":
+        raise Refused("that task is not waiting for a person", 409)
+    if controls.stop_all_is_on(conn):
+        raise Refused("everything is stopped")
+    # Agents that only missed or turned down an offer may be asked again.
+    conn.execute(
+        "UPDATE steps SET state = 'released' WHERE task_id = ? AND state = 'declined'", (task_id,)
+    )
+    update(conn, "tasks", "task_id", task_id, state="working")
+    hub.log(conn, "operator", "continue_task", "a person asked to carry on", {"task_id": task_id})
+    hire_next_lead(hub, conn, task_id)
+
+
+def move_tasks_to_new_key(hub: Hub, conn: sqlite3.Connection, old_id: str, new_id: str) -> None:
+    """A replaced lead keeps its tasks, including a timeline it has not delivered yet."""
+    tasks = conn.execute(
+        "SELECT task_id FROM tasks WHERE lead_id = ? AND probation = 0 "
+        "AND state IN ('triage', 'planning', 'working', 'reporting', 'needs_person')",
+        (old_id,),
+    ).fetchall()
+    for task in tasks:
+        task_id = task["task_id"]
+        update(conn, "tasks", "task_id", task_id, lead_id=new_id)
+        timeline = live_step(conn, task_id, hub.lead_skill)
+        if timeline and timeline["state"] in ("offered", "working"):
+            update(conn, "steps", "step_id", timeline["step_id"], agent_id=new_id,
+                   state="offered", contract=None, permit=None,
+                   deadline_ms=hub.clock() + constants.OFFER_MS)
+        move_on(hub, conn, task_id)  # picks someone else if the new key cannot act
 
 
 def release_agent_steps(

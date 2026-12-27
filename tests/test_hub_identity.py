@@ -65,6 +65,16 @@ def test_malformed_registration_is_refused(world, body):
         world.owner("Asha").post("/agents", body)
 
 
+def test_refused_requests_are_logged(world):
+    world.add_agent("bob-1", "root-cause")
+    with pytest.raises(HubRefused):
+        world.owner("Mallory").register(
+            Ed25519PrivateKey.generate(), "bob-l", ["root-cause"], PERMISSIONS
+        )
+    last = world.http.get("/log").json()["entries"][-1]
+    assert last["action"] == "refused_request" and "similar" in last["reason"]
+
+
 def test_owners_control_only_their_own_agents(world):
     agent = world.add_agent("cause-one", "root-cause", "Asha")
     stranger = world.owner("Mallory")

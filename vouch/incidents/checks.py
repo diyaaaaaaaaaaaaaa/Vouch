@@ -4,7 +4,13 @@ from typing import Any
 
 from vouch.core.contracts import CheckOutcome, CheckResult, TaskContract, check_output_fields
 from vouch.incidents.catalog import current_settings, load_incident, previous_values
-from vouch.incidents.limits import MAX_FIX_SETTINGS, MAX_TIMELINE_ITEMS, MIN_QUOTE_LENGTH
+from vouch.incidents.contracts import SKILL_RULES
+from vouch.incidents.limits import (
+    MAX_EVIDENCE_ITEMS,
+    MAX_FIX_SETTINGS,
+    MAX_TIMELINE_ITEMS,
+    MIN_QUOTE_LENGTH,
+)
 from vouch.incidents.simulation import error_rate
 
 VERDICTS = ("agree", "disagree")
@@ -46,14 +52,17 @@ def _check_citation(incident: dict[str, Any], item: Any) -> CheckResult:
         return _bad_format("line_id and quote must be text")
     quote = _collapse_spaces(quote)
     if len(quote) < MIN_QUOTE_LENGTH:
-        return _bad_format(f"quote on {line_id} is shorter than {MIN_QUOTE_LENGTH} characters")
+        return _bad_format(f"a quote is shorter than {MIN_QUOTE_LENGTH} characters")
 
     lines = {line["id"]: _collapse_spaces(line["message"]) for line in incident["logs"]}
-    if quote in lines.get(line_id, ""):
-        return _passed(f"quote found on {line_id}")
-    if any(quote in message for message in lines.values()):
+    # Reasons never repeat an unchecked line_id: it is the agent's own text.
+    if not any(quote in message for message in lines.values()):
+        return CheckResult(CheckOutcome.INVENTED_EVIDENCE, "a quote is in no log line")
+    if line_id not in lines:
+        return _bad_format("a line_id does not exist in the logs")
+    if quote not in lines[line_id]:
         return _wrong(f"quote is real but not from line {line_id}")
-    return CheckResult(CheckOutcome.INVENTED_EVIDENCE, f"quote on {line_id} is in no log line")
+    return _passed(f"quote found on {line_id}")
 
 
 def check_evidence(incident: dict[str, Any], items: Any) -> CheckResult:
@@ -62,14 +71,16 @@ def check_evidence(incident: dict[str, Any], items: Any) -> CheckResult:
     return _worst([_check_citation(incident, item) for item in items])
 
 
+def _check_capped(incident: dict[str, Any], items: Any, limit: int, what: str) -> CheckResult:
+    """Without a limit, citing every log line would always pass."""
+    result = check_evidence(incident, items)
+    if isinstance(items, list) and len(items) > limit:
+        return _worst([result, _bad_format(f"{what} has at most {limit} items")])
+    return result
+
+
 def check_timeline(incident: dict[str, Any], items: Any) -> CheckResult:
-    # Without a limit, citing every log line would always pass.
-    if isinstance(items, list) and len(items) > MAX_TIMELINE_ITEMS:
-        return _worst([
-            check_evidence(incident, items),
-            _bad_format(f"a timeline has at most {MAX_TIMELINE_ITEMS} items"),
-        ])
-    citations = check_evidence(incident, items)
+    citations = _check_capped(incident, items, MAX_TIMELINE_ITEMS, "a timeline")
     if citations.outcome is not CheckOutcome.PASSED:
         return citations
     logs = incident["logs"]
@@ -91,7 +102,7 @@ def check_cause(incident: dict[str, Any], setting: Any) -> CheckResult:
         return _bad_format("blame exactly one setting, given as text")
     previous = previous_values(incident)
     if setting not in previous:
-        return _wrong(f"'{setting}' was not changed by the deployment")
+        return _bad_format("cause_setting is not one of the deployment changes")
     restored = {**current_settings(incident), setting: previous[setting]}
     rate = error_rate(incident, restored)
     if rate > 0:
@@ -128,6 +139,8 @@ def check_verdict(
         return _bad_format("verdict must be 'agree' or 'disagree'")
     cause_is_right = check_cause(incident, claimed_cause).outcome is CheckOutcome.PASSED
     if verdict == "disagree":
+        if fix is not None:  # unchecked text would otherwise reach the lead
+            return _bad_format("a 'disagree' carries no fix")
         if cause_is_right:
             return _wrong("disagreed with a correct cause")
         return _passed("correctly rejected the cause")
@@ -139,19 +152,26 @@ def check_verdict(
     return fix_result
 
 
+def _check_root_cause(incident: dict[str, Any], setting: Any, evidence: Any) -> CheckResult:
+    quotes = _check_capped(incident, evidence, MAX_EVIDENCE_ITEMS, "evidence")
+    cause = check_cause(incident, setting)
+    worst = _worst([quotes, cause])
+    if worst.outcome is CheckOutcome.PASSED:
+        return _passed(f"{cause.reason}, and every quote is in its line")
+    return worst
+
+
 def check_output(contract: TaskContract, output: Any) -> CheckResult:
     """Entry point the hub uses for any contract of this task type."""
-    fields = check_output_fields(contract, output)
+    optional = SKILL_RULES[contract.skill].optional_output_fields
+    fields = check_output_fields(contract, output, optional)
     if fields.outcome is not CheckOutcome.PASSED:
         return fields
     incident = load_incident(contract.inputs["incident_id"])
     if contract.skill == "log-triage":
         return check_timeline(incident, output["timeline"])
     if contract.skill == "root-cause":
-        return _worst([
-            check_evidence(incident, output["evidence"]),
-            check_cause(incident, output["cause_setting"]),
-        ])
+        return _check_root_cause(incident, output["cause_setting"], output["evidence"])
     if contract.skill == "fix-verification":
         claimed_cause = contract.inputs["claimed_cause"]
         return check_verdict(incident, output["verdict"], claimed_cause, output.get("fix"))

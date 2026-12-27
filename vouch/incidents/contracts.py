@@ -4,7 +4,7 @@ from typing import Any
 
 from vouch.core.contracts import SkillRules, TaskContract
 from vouch.incidents.catalog import agent_view, load_incident
-from vouch.incidents.limits import MAX_TIMELINE_ITEMS, MIN_QUOTE_LENGTH
+from vouch.incidents.limits import MAX_EVIDENCE_ITEMS, MAX_TIMELINE_ITEMS, MIN_QUOTE_LENGTH
 
 TASK_TYPE = "incident_investigation"
 
@@ -31,7 +31,8 @@ SKILL_RULES: dict[str, SkillRules] = {
             "claimed_cause",
             "claimed_evidence",
         ),
-        required_output_fields=("verdict",),  # a "disagree" needs no fix
+        required_output_fields=("verdict",),
+        optional_output_fields=("fix",),  # a "disagree" has none
         allowed_actions=("read_incident", "submit_output"),
         checks=("verdict", "fix"),
     ),
@@ -43,7 +44,11 @@ GOALS = {
         f"deployment and the first error. At most {MAX_TIMELINE_ITEMS} items. Each item is "
         f"a line_id and an exact quote of {MIN_QUOTE_LENGTH} characters or more."
     ),
-    "root-cause": "Name the one setting that caused the incident, with evidence.",
+    "root-cause": (
+        "Name the one setting that caused the incident, with evidence. At most "
+        f"{MAX_EVIDENCE_ITEMS} items, each a line_id and an exact quote of "
+        f"{MIN_QUOTE_LENGTH} characters or more."
+    ),
     "fix-verification": "Try to disprove the claimed cause, then propose a safe fix.",
 }
 

@@ -43,7 +43,12 @@ def create_app(hub: Hub) -> FastAPI:
     app = FastAPI(title="Vouch hub", lifespan=lifespan)
 
     @app.exception_handler(Refused)
-    def refused(_: Request, error: Refused) -> JSONResponse:
+    def refused(request: Request, error: Refused) -> JSONResponse:
+        # The request's own changes were rolled back, so the refusal is logged apart.
+        if request.method != "GET":
+            with hub.db.transaction() as conn:
+                details = {"method": request.method, "path": request.url.path}
+                hub.log(conn, "hub", "refused_request", error.reason, details)
         return JSONResponse({"reason": error.reason}, status_code=error.status)
 
     def run(work: Callable) -> Any:
@@ -165,6 +170,11 @@ def create_app(hub: Hub) -> FastAPI:
     def reject(task_id: str, authorization: str = Header("")) -> dict:
         as_person(authorization, lambda c, a: tasks.decide(hub, c, task_id, False), True)
         return {}
+
+    @app.post("/tasks/{task_id}/continue")
+    def carry_on(task_id: str, authorization: str = Header("")) -> dict:
+        as_person(authorization, lambda c, a: steps.continue_task(hub, c, task_id), True)
+        return {"state": run(lambda c: views.task_view(c, task_id))["state"]}
 
     @app.post("/control/stop-all")
     def stop_all(authorization: str = Header("")) -> dict:
