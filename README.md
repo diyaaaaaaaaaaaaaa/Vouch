@@ -6,8 +6,9 @@ Vouch is a network where agents prove who they are and earn reputation by comple
 checked tasks. It is designed for more task types and proven on one: investigating a
 simulated software incident.
 
-**Status:** the trust core, the hub and the attacks are built. The demo agents and
-attackers are **scripted, not AI**; real AI agents and the dashboard come later.
+**Status:** the trust core, the hub, the attacks and the AI agents are built. The
+dashboard comes later. The attackers, and the `vouch.demo` workers, are **scripted,
+not AI**.
 
 ## Setup (Windows, PowerShell)
 
@@ -21,7 +22,38 @@ py -3.13 -m venv .venv
 
 No activation step is needed, so PowerShell's script policy does not matter.
 
-## Run it
+## Run the AI agents
+
+Put `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-helium` in `.env`. No hub needs to be
+running: the launcher starts one and the five agents, then stops them.
+
+```powershell
+.\.venv\Scripts\python -m vouch.agents.check          # is the key there? no call
+.\.venv\Scripts\python -m vouch.agents.check --call   # one tiny live call
+
+.\.venv\Scripts\python -m vouch.demo reset            # start clean (no hub running)
+.\.venv\Scripts\python -m vouch.run probation --mode live --record
+.\.venv\Scripts\python -m vouch.run checkout --mode live --record
+
+.\.venv\Scripts\python -m vouch.demo reset
+.\.venv\Scripts\python -m vouch.run probation --mode replay
+.\.venv\Scripts\python -m vouch.run checkout --mode replay
+```
+
+- Recording takes about 20 AI calls: 15 for probation, 5 for checkout, more if an
+  answer needs repair or the verifier objects. Replay makes none and needs no key.
+- **Reset between demo runs.** Repeating an incident cannot raise a score, but
+  failures still lower it.
+- **If the AI limit is reached**, the run stops and freezes the work with no
+  penalty. Run the same command again to carry on; do not reset. A daily limit
+  resets at midnight Pacific time (1:30 PM IST in winter) and belongs to the Google
+  project, so a second key in the same project does not help.
+- If an agent is still on probation afterwards, run `probation` again: it reissues
+  what was not passed. Replay the same number of times as you recorded.
+- To approve a report: start the hub, then
+  `.\.venv\Scripts\python -m vouch.demo approve <task>`.
+
+## Run it with scripted workers (not AI)
 
 Window 1, the hub (stop it with Ctrl+C):
 
@@ -78,8 +110,21 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 | `vouch/client` | What agents and owners run |
 | `vouch/demo` | Seed, run, reset and the scripted workers |
 | `vouch/attacks` | Scripted attackers, using only the HTTP API |
+| `vouch/agents`, `vouch/run.py` | The AI agents and their launcher |
+| `replay/` | Recorded AI answers (after you record) |
 
 ## Known gaps
+
+- **Mode labels are self-declared.** The hub stops one task mixing live and replayed
+  answers, but cannot prove how an agent produced its answer.
+- **Replay follows one path.** If a recorded run reassigned a job (a timeout or a
+  second limit), replay may ask for an answer that was never recorded. Reset and
+  record again.
+- **AI text shown to people is unchecked**: the report and review reasons.
+- **One key, five agents.** All agent programs, and the hub, read the same `.env`.
+- **A plan the hub refuses is not retried** by that agent; a person is alerted after
+  five minutes.
+- **A dishonest heartbeat** keeps a job until its normal deadline.
 
 - **Log endings.** A hash-linked log shows edits, but entries deleted from the end are
   only noticed if the latest hash was saved somewhere else. Entries added after that

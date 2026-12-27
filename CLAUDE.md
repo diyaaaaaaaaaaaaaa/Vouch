@@ -324,22 +324,33 @@ from a clean seeded state. Levels: basic / hard / known gap.
 - Never disable or special-case a defence for a demo. Report what really happened;
   one success makes the level GOT THROUGH.
 
-## Phase 3 changes (approved, not built)
+## Agents and AI (Phase 3, built)
 
-- Model `gemini-helium`, set in `.env`.
-- The user runs the recording command. Build and test everything offline.
-- Seed from recorded AI probation answers. Fall back to scripted workers only when
-  the user chooses it, clearly labelled not AI.
-- Keep the prompt-changed warning. The live test may be a manual step while
-  recording.
-- Agents send a regular heartbeat while waiting for Gemini, so a slow answer does
-  not make them look offline and let a stolen key open a session without the
-  second-session alarm.
-- The lead's final report answer also holds one review (-100 to 100, short reason)
-  for each agent it hired. No extra AI call.
-- README: say to reset between demo runs, because repeating an incident cannot raise
-  a score but failures still lower it.
-- Agents must accept offers promptly: an offer lasts 30 seconds.
+- `vouch/agents/` are the five AI agent programs; `vouch/run.py` starts the hub and
+  agents for one stage (`probation` or `checkout`). Agents never import the
+  simulation or the answers; they share only `vouch/incidents/limits.py`.
+- Model `gemini-helium`, set in `.env`. `store=False`. One attempt per call: no
+  hidden SDK retries.
+- The user runs the recording command and every live call. Never print, log or
+  record the key. Automated tests use a fake server and a fake key only.
+- Recordings live in `replay/` (committed; made-up data only). A changed prompt is
+  warned about. A missing recording stops the agent; LIVE is never a fallback.
+- All agent text is data: fenced in `<data>` with `<` escaped.
+- The agent checks form and quotes, asks once to repair, then sends; the hub judges.
+- All offers are accepted before any AI call.
+- A heartbeat runs while waiting for the AI. A working job with no heartbeat for
+  60 s is timed out (one retry, then not delivered). A live agent keeps its full time.
+- On a limit or busy service: one extension per job held (and for the lead), wait
+  20, 40, 60 s, then stop. The launcher then does stop-all, so nothing is penalised;
+  running the same command again carries on. Stop-all resume and hub start restart
+  deadlines and extensions.
+- The lead's report answer includes one review (-100 to 100, short reason) per
+  agent it hired. Reviews are shown in task and agent data, never sent to agents.
+- Submits and reports carry a mode (live, replay, scripted). One task cannot mix
+  modes. The label is declared by the agent.
+- Scripted workers are the fallback only if the user chooses it, labelled not AI.
+- Reset between demo runs: repeating an incident cannot raise a score, but failures
+  still lower it.
 
 ## Phases
 
@@ -347,8 +358,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
 5. Frontend (includes Google sign-in). 6. Vouching (only after all three attacks work: a trusted agent backs a
 newcomer and loses reputation if it fails). 7. Hosting and documents.
 
-Phase 4 was built before Phase 3. Status: phases 1, 2 and 4 built. Do not start
-Phase 3 until the user says "go phase 3".
+Phase 4 was built before Phase 3. Status: phases 1 to 4 built; the user records the
+live run next. No frontend until the user sends design specs.
 
 ## Commands
 
@@ -362,4 +373,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python -m vouch.demo reset       # stop the hub first
 .\.venv\Scripts\python -m vouch.attacks all        # starts its own hubs
 .\.venv\Scripts\python -m vouch.attacks bad-work --level hard
+.\.venv\Scripts\python -m vouch.agents.check          # key present? no call
+.\.venv\Scripts\python -m vouch.run probation --mode replay
+.\.venv\Scripts\python -m vouch.run checkout --mode replay
 ```
