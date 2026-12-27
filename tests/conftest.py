@@ -16,6 +16,18 @@ from vouch.hub.state import Hub
 OPERATOR = "test-operator-token"
 
 
+@pytest.fixture(autouse=True)
+def never_the_real_ai(monkeypatch):
+    """Tests and the programs they start never see the real key or reach Google.
+
+    Real environment variables win over .env, so the .env values cannot apply.
+    """
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-tests")
+    monkeypatch.setenv("GEMINI_MODEL", "fake-model")
+    monkeypatch.setenv("GEMINI_BASE_URL", "http://127.0.0.1:9")  # nothing listens there
+    monkeypatch.setenv("VOUCH_MODE", "")
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 1_800_000_000_000

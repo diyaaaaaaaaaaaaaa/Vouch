@@ -69,6 +69,17 @@ def test_importing_the_client_loads_no_incident_code():
     assert result.stdout.strip() == "[]"
 
 
+AGENT_FILES = sorted([*(VOUCH / "agents").rglob("*.py"), VOUCH / "run.py"])
+
+
+@pytest.mark.parametrize("path", AGENT_FILES, ids=lambda path: path.name)
+def test_agents_cannot_reach_the_simulation_or_the_answers(path):
+    """Only the size limits are shared, so an agent's own check can match the hub's."""
+    reached = [n for n in imported_names(path)
+               if n.startswith(("vouch.incidents", "vouch.demo.scripted", "vouch.task_types"))]
+    assert all(n.startswith("vouch.incidents.limits") for n in reached), reached
+
+
 ATTACK_FILES = sorted((VOUCH / "attacks").rglob("*.py"))
 
 

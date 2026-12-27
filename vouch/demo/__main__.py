@@ -10,9 +10,8 @@ import sys
 import time
 
 import httpx
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-from vouch.client.agent_client import AgentClient, HubRefused, read_reply
+from vouch.client.agent_client import HubRefused
+from vouch.client.local import agent_client, load_key, operator_post
 from vouch.client.owner import OwnerClient
 from vouch.demo.roster import PERMISSIONS, ROSTER
 from vouch.demo.scripted import work_once
@@ -31,30 +30,8 @@ def connect(settings: Settings) -> httpx.Client:
     return http
 
 
-def load_key(settings: Settings, file_name: str) -> Ed25519PrivateKey:
-    """Demo keys live on the client side, in data/client. *.key is never committed."""
-    folder = settings.data_dir / "client"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{file_name}.key"
-    if not path.exists():
-        path.write_bytes(Ed25519PrivateKey.generate().private_bytes_raw())
-    return Ed25519PrivateKey.from_private_bytes(path.read_bytes())
-
-
-def agent_client(settings: Settings, http: httpx.Client, name: str) -> AgentClient:
-    hub_id = (settings.data_dir / "hub_id.txt").read_text(encoding="utf-8").strip()
-    token_file = settings.data_dir / "client" / f"{name}.session"
-    client = AgentClient(load_key(settings, name), hub_id, http, token_file)
-    client.connect()
-    return client
-
-
-def operator_post(settings: Settings, http: httpx.Client, path: str, body: dict | None = None):
-    token = settings.operator_token or (
-        settings.data_dir / "operator.token"
-    ).read_text(encoding="utf-8").strip()
-    headers = {"Authorization": f"Bearer {token}"}
-    return read_reply(http.post(path, json=body, headers=headers))
+def operate(settings: Settings, http: httpx.Client, path: str, body: dict | None = None) -> dict:
+    return operator_post(settings.data_dir, http, path, body, settings.operator_token)
 
 
 def seed(settings: Settings, http: httpx.Client) -> None:
@@ -63,11 +40,11 @@ def seed(settings: Settings, http: httpx.Client) -> None:
         sys.exit("Already seeded. Stop the hub, then: python -m vouch.demo reset")
     clients = []
     for name, skill, owner_name in ROSTER:
-        owner = OwnerClient(load_key(settings, f"owner-{name}"), http, owner_name)
+        owner = OwnerClient(load_key(settings.data_dir, f"owner-{name}"), http, owner_name)
         owner.sign_in()
-        agent_id = owner.register(load_key(settings, name), name, [skill], PERMISSIONS)
-        operator_post(settings, http, f"/probation/{agent_id}")
-        clients.append(agent_client(settings, http, name))
+        agent_id = owner.register(load_key(settings.data_dir, name), name, [skill], PERMISSIONS)
+        operate(settings, http, f"/probation/{agent_id}")
+        clients.append(agent_client(settings.data_dir, http, name))
     while sum(work_once(client) for client in clients):
         pass
     for client in clients:
@@ -79,7 +56,7 @@ def seed(settings: Settings, http: httpx.Client) -> None:
 
 def worker(settings: Settings, http: httpx.Client, name: str, task_id: str) -> None:
     """One agent as its own program, until the task stops needing agents."""
-    client = agent_client(settings, http, name)
+    client = agent_client(settings.data_dir, http, name)
     deadline = time.monotonic() + TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         try:
@@ -94,7 +71,7 @@ def worker(settings: Settings, http: httpx.Client, name: str, task_id: str) -> N
 
 def run(settings: Settings, http: httpx.Client, case_id: str) -> None:
     """Create a task and start the five scripted agents as separate processes."""
-    task_id = operator_post(settings, http, "/tasks", {"case_id": case_id})["task_id"]
+    task_id = operate(settings, http, "/tasks", {"case_id": case_id})["task_id"]
     print(f"Task {task_id} created. Starting five scripted agents (not AI)...")
     workers = [
         subprocess.Popen([sys.executable, "-m", "vouch.demo", "worker", name, "--task", task_id])
@@ -153,7 +130,7 @@ def main() -> None:
     elif args.command == "run":
         run(settings, http, args.case)
     elif args.command == "approve":
-        operator_post(settings, http, f"/tasks/{args.task_id}/approve")
+        operate(settings, http, f"/tasks/{args.task_id}/approve")
         print("Approved.")
     else:
         worker(settings, http, args.name, args.task)
