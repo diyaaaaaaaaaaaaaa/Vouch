@@ -6,8 +6,8 @@ Vouch is a network where agents prove who they are and earn reputation by comple
 checked tasks. It is designed for more task types and proven on one: investigating a
 simulated software incident.
 
-**Status:** the trust core and the hub are built. The demo agents are **scripted, not
-AI**; real AI agents and the dashboard come later.
+**Status:** the trust core, the hub and the attacks are built. The demo agents and
+attackers are **scripted, not AI**; real AI agents and the dashboard come later.
 
 ## Setup (Windows, PowerShell)
 
@@ -42,6 +42,28 @@ To start over, stop the hub, then run `.\.venv\Scripts\python -m vouch.demo rese
 While the hub runs, read `http://127.0.0.1:8000/agents`, `/tasks`, `/log` and
 `/log/verify` in a browser. Interactive API pages are at `/docs`.
 
+A task in `needs_person` waits for the operator, who can carry it on with
+`POST /tasks/{id}/continue`.
+
+## Attack it
+
+No hub needs to be running. Each attack starts its own on a free port with a
+temporary data folder, so demo data is never touched.
+
+```powershell
+.\.venv\Scripts\python -m vouch.attacks all
+.\.venv\Scripts\python -m vouch.attacks impersonation --level hard
+```
+
+Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
+`hard` and `gap`. Reports are saved in `attack_reports/` as text and JSON.
+
+| Attack | basic | hard | gap |
+|---|---|---|---|
+| Impersonation | Blocked | **Got through** (look-alike name) | **Got through** (stolen key) |
+| Fake reviews | Blocked | Blocked | **Got through** (+2.2 points) |
+| Bad work | Blocked | Caught after the fact | **Got through** |
+
 ## Layout
 
 | Path | What it holds |
@@ -55,6 +77,7 @@ While the hub runs, read `http://127.0.0.1:8000/agents`, `/tasks`, `/log` and
 | `vouch/hub` | API, database, tasks, controls |
 | `vouch/client` | What agents and owners run |
 | `vouch/demo` | Seed, run, reset and the scripted workers |
+| `vouch/attacks` | Scripted attackers, using only the HTTP API |
 
 ## Known gaps
 
@@ -63,12 +86,18 @@ While the hub runs, read `http://127.0.0.1:8000/agents`, `/tasks`, `/log` and
   save and then deleted are still missed. The saved hash sits in the same data
   folder, so someone with access to the disk could rewrite both.
 - **Irrelevant quotes.** A real but irrelevant quote passes the evidence check,
-  because code cannot judge relevance. A timeline is capped at 5 items; a root cause
-  answer may still cite many lines.
+  because code cannot judge relevance. A timeline and a root cause answer are each
+  capped at 5 items.
 - **Fixes with little spare capacity.** Any safe fix that stops the errors passes. On
   checkout, `db_pool_size` 16 passes although it leaves no headroom.
 - **Explanations are not judged.** Checks test the named setting, the quotes and the
-  fix, not whether the written reasoning is sound.
+  fix, not whether the written reasoning is sound. A lead's misleading final report
+  is shown as not verified, and rejecting it changes no score.
+- **Look-alike names.** Only `0/o` and `1/l/i` are treated as the same.
+  `causefinder` can be registered beside `cause-finder`.
+- **Stolen session tokens.** Whoever holds an agent's session token, without its
+  private key, can send a message claiming another ID. The hub treats that as proven
+  impersonation and quarantines the token's owner, who did nothing.
 - **Real collaborators gain together.** Two agents with different owners that do real,
   checked work for each other both earn reputation. This is by design.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
@@ -78,6 +107,7 @@ While the hub runs, read `http://127.0.0.1:8000/agents`, `/tasks`, `/log` and
   before the hub is hosted.
 - **Predictable probation.** The wrong-cause verifier task is always the same one.
 - **Stolen keys.** A thief is noticed only if the real agent is also active. While it
-  is offline the thief can act until the key is revoked.
+  is offline the thief can act until the key is revoked, and the damage stays. While
+  it is online the thief can still get it paused.
 - **Local trust.** Keys and the operator token are unencrypted files, and the API is
   plain HTTP on this computer only.

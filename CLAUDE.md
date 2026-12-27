@@ -99,6 +99,8 @@ A person approves the final report but never picks agents.
   agents and owners run) never import `vouch.incidents`.
 - `vouch/demo/` holds seed, run and reset commands and the scripted workers. Only
   these scripted, clearly labelled workers may use the simulation.
+- `vouch/attacks/` uses only the HTTP API. It never imports `vouch.hub` or
+  `vouch.incidents`.
 - No second task type, plugin loader, base-class hierarchy or task-type UI.
 
 ## Identity
@@ -158,6 +160,10 @@ A person approves the final report but never picks agents.
   required_output_fields, allowed_actions, deadline, checks.
 - `CheckResult`: outcome (passed, wrong_work, invented_evidence, bad_format) and a
   clear reason. Reputation uses only the outcome.
+- Agent text must not reach other agents: output fields the task type does not list
+  as required or optional are bad_format (`fix` is the verifier's optional field).
+  The lead is given only the listed fields of accepted work. Check reasons never
+  repeat an unchecked agent string.
 - A hirer must not be able to make a worker fail unfairly: inputs, required output
   fields, actions and checks come from the task type. Refuse unknown or missing
   inputs and deadlines less than 60 seconds away.
@@ -203,7 +209,13 @@ All numbers live in `vouch/core/reputation/constants.py`.
 - Evidence: each item holds only a log line ID and an exact quote. Collapse repeated spaces
   before comparing. Quote in that line: fine. Real quote from another line:
   wrong_work. Quote of 8+ characters found nowhere: invented_evidence. Short quote or
-  no evidence: bad_format.
+  no evidence: bad_format. A line ID that does not exist is bad_format, and so is a
+  cause_setting that is not one of the deployment changes, or a fix sent with
+  "disagree". None of these is forwarded.
+- Root cause evidence has at most 5 items, else bad_format; the contract's goal says
+  so.
+- A passing root cause reason says that restoring the blamed setting stops the
+  errors and that the quotes were found.
 - With several faults: invented_evidence, then bad_format, then wrong_work.
 - Timeline: every item cites a real line, in time order, including the deployment and
   the first error. Missing or misordered: wrong_work. Items carry nothing but line ID
@@ -220,7 +232,10 @@ All numbers live in `vouch/core/reputation/constants.py`.
   timeline and probation jobs are checked at submission; cause and fix are judged
   only after the final verdict. Bad format is caught at submission.
 - One revision per task after an objection. Revising is optional: without a new
-  answer the first is judged. An invented quote counts even if revised away.
+  answer the first is judged.
+- An invented quote is settled as invented_evidence at once: the job is reassigned,
+  the output is never forwarded and there is no revision. A replacement worker gets
+  its own revision.
 - Crash, timeout or bad format: one retry, then not delivered and reassigned. AI
   limit reached: wait, no penalty. Wrong final work: no retry, penalty, reassign.
   No replacement: ask a person.
@@ -230,7 +245,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
 
 - Stop all, pause one agent, revoke one agent. The hub enforces all three and refuses
   late results.
-- Every action goes into a hash-linked log with the reasons actually used.
+- Every action goes into a hash-linked log with the reasons actually used. Refused
+  requests are logged too.
 
 ## Hub rules (Phase 2, built)
 
@@ -257,12 +273,20 @@ All numbers live in `vouch/core/reputation/constants.py`.
   scores. An owner with a quarantined agent needs a one-use operator "allow" to
   register another.
 - A background timer expires offers and jobs and alerts once about a silent lead.
+  An offer lasts 30 seconds.
+- A lead that is paused, revoked or quarantined is replaced by the next eligible
+  one. With none, the task is `needs_person` and stays so; work already given out is
+  still judged and saved. The operator's `POST /tasks/{id}/continue` picks the top
+  eligible lead again and carries on from the saved steps.
+- A replaced lead's tasks, including an unfinished timeline, move to its new ID.
+- `.env` may be UTF-8 (with or without a byte order mark) or UTF-16; matching quotes
+  around a value are removed; values are never printed.
 - Seeded reputation comes only from probation jobs that pass the real checks.
 - One verifier probation task (`rate_limit`) is given a wrong cause on purpose.
 - The lead's report is shown as not verified. A person approving or rejecting it
   changes no score.
 
-## Attacks (Phase 4)
+## Attacks (Phase 4, built)
 
 Scripted, repeatable, run by command and dashboard button through the same code, each
 from a clean seeded state. Levels: basic / hard / known gap.
@@ -273,8 +297,29 @@ from a clean seeded state. Levels: basic / hard / known gap.
   colluding accounts.
 - Bad work: a newcomer returns an empty answer on a probation task / an agent earns
   trust honestly then confidently blames the payment provider on checkout, is
-  rejected, loses reputation and is replaced / right setting and working fix but a
-  misleading written explanation (code checks cannot judge wording).
+  rejected, loses reputation and is replaced / right cause supported by irrelevant
+  quotes, and a lead writing a misleading final report.
+- Attackers are scripted and labelled "scripted attacker, not AI". Each run has its
+  own temporary data folder, hub and port, and removes them.
+- Never disable or special-case a defence for a demo. Report what really happened;
+  one success makes the level GOT THROUGH.
+
+## Phase 3 changes (approved, not built)
+
+- Model `gemini-helium`, set in `.env`.
+- The user runs the recording command. Build and test everything offline.
+- Seed from recorded AI probation answers. Fall back to scripted workers only when
+  the user chooses it, clearly labelled not AI.
+- Keep the prompt-changed warning. The live test may be a manual step while
+  recording.
+- Agents send a regular heartbeat while waiting for Gemini, so a slow answer does
+  not make them look offline and let a stolen key open a session without the
+  second-session alarm.
+- The lead's final report answer also holds one review (-100 to 100, short reason)
+  for each agent it hired. No extra AI call.
+- README: say to reset between demo runs, because repeating an incident cannot raise
+  a score but failures still lower it.
+- Agents must accept offers promptly: an offer lasts 30 seconds.
 
 ## Phases
 
@@ -282,7 +327,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
 5. Frontend (includes Google sign-in). 6. Vouching (only after all three attacks work: a trusted agent backs a
 newcomer and loses reputation if it fails). 7. Hosting and documents.
 
-Status: phases 1 and 2 built. Phase 3 is planned and waits for approval.
+Phase 4 was built before Phase 3. Status: phases 1, 2 and 4 built. Do not start
+Phase 3 until the user says "go phase 3".
 
 ## Commands
 
@@ -294,4 +340,6 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python -m vouch.demo seed        # in a second window
 .\.venv\Scripts\python -m vouch.demo run
 .\.venv\Scripts\python -m vouch.demo reset       # stop the hub first
+.\.venv\Scripts\python -m vouch.attacks all        # starts its own hubs
+.\.venv\Scripts\python -m vouch.attacks bad-work --level hard
 ```
