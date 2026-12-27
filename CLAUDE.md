@@ -92,8 +92,13 @@ A person approves the final report but never picks agents.
   `vouch.task_types` and never mentions incidents, checkout, databases or incident
   settings. (`activity_log.py` is the network's own action log.)
 - `vouch/incidents/` is the one task type. It may import core types.
-- `vouch/task_types.py` is the only place core is given incident code: one plain
-  dictionary from task type name to check function and skill rules.
+- `vouch/task_types.py` is the only place core and hub are given incident code: one
+  plain dictionary per task type (check, skill rules, step order, contract builder,
+  cases, probation inputs).
+- `vouch/hub/` (the API; only writer of the database) and `vouch/client/` (what
+  agents and owners run) never import `vouch.incidents`.
+- `vouch/demo/` holds seed, run and reset commands and the scripted workers. Only
+  these scripted, clearly labelled workers may use the simulation.
 - No second task type, plugin loader, base-class hierarchy or task-type UI.
 
 ## Identity
@@ -115,6 +120,9 @@ A person approves the final report but never picks agents.
   Owner keys are created and kept client-side.
 - Registration carries a nonce and timestamp and is signed by owner AND agent. Refuse
   reused nonces and any agent ID ever registered, including revoked ones.
+- An owner key cannot also be the agent key.
+- Skills at registration: at least one, no repeats, all known (the known list is
+  passed into the core). Anything that is not an object is refused.
 - Private keys are never sent to the hub. Support revocation and replacement.
 - Usernames: 3 to 32 characters, lowercase a-z, 0-9, hyphens, no leading or trailing
   hyphen. Unique, treating 0/o and 1/l/i as the same.
@@ -133,9 +141,16 @@ A person approves the final report but never picks agents.
 - Discovery: filter by skill, permission and status; rank by 70% skill score, 20%
   pass rate over the last 5 jobs (50 if none), 10% availability. Break ties by fewer
   current jobs, then earliest registration. Store the numbers behind every choice.
-- The hub gives a new task to the top-ranked triage agent. The lead's AI proposes a
-  plan and the hub checks: all skills present, correct order, verifier and root cause
-  agent have different owners. Agents may decline.
+- The hub gives a new task to the top-ranked triage agent. The lead's plan names,
+  for each skill still needed and in order, an agent and a reason. Verifier and root
+  cause agent have different owners. Agents may decline.
+- The lead may choose only a candidate within 10 ranking points of the top one still
+  available (`vouch/hub/constants.py`). The reason is logged and a choice that was
+  not the top one is marked.
+- The hub builds every contract's inputs itself: incident data from its own catalog,
+  the timeline from the lead's signed output after it passes the check, claimed cause
+  and evidence from the root cause agent's signed output. **Never accept input
+  contents from an agent.** The lead sends only plan, choice and reason.
 
 ## Task contracts
 
@@ -185,14 +200,15 @@ All numbers live in `vouch/core/reputation/constants.py`.
 
 ## Checking work
 
-- Evidence: each item is a log line ID and an exact quote. Collapse repeated spaces
+- Evidence: each item holds only a log line ID and an exact quote. Collapse repeated spaces
   before comparing. Quote in that line: fine. Real quote from another line:
   wrong_work. Quote of 8+ characters found nowhere: invented_evidence. Short quote or
   no evidence: bad_format.
 - With several faults: invented_evidence, then bad_format, then wrong_work.
 - Timeline: every item cites a real line, in time order, including the deployment and
   the first error. Missing or misordered: wrong_work. Items carry nothing but line ID
-  and quote, so no opinion travels with them.
+  and quote, so no opinion travels with them. At most 5 items, else bad_format; the
+  limit sits in `vouch/incidents/limits.py` and is stated in the contract's goal.
 - Root cause blames exactly one setting. Cause check: restoring only that setting to
   its previous value (from the deployment changes) stops the errors.
 - Fix: at most 2 settings, only allowed settings within safe values, never traffic,
@@ -200,8 +216,11 @@ All numbers live in `vouch/core/reputation/constants.py`.
   Too many settings: bad_format. Disallowed setting or unsafe value: wrong_work.
 - Verdict: the verifier's final agree/disagree must match the hub's cause check, else
   wrong_work even if the fix works. A correct "disagree" passes without a fix.
-- Cause and fix are checked separately so the right agent is blamed. Hub checks run
-  only after the final verdict.
+- Cause and fix are checked separately so the right agent is blamed. The lead's
+  timeline and probation jobs are checked at submission; cause and fix are judged
+  only after the final verdict. Bad format is caught at submission.
+- One revision per task after an objection. Revising is optional: without a new
+  answer the first is judged. An invented quote counts even if revised away.
 - Crash, timeout or bad format: one retry, then not delivered and reassigned. AI
   limit reached: wait, no penalty. Wrong final work: no retry, penalty, reassign.
   No replacement: ask a person.
@@ -213,26 +232,35 @@ All numbers live in `vouch/core/reputation/constants.py`.
   late results.
 - Every action goes into a hash-linked log with the reasons actually used.
 
-## Phase 2 requirements (hub and API)
+## Hub rules (Phase 2, built)
 
-- Signed agent sessions; listen on 127.0.0.1 only by default.
-- Hub signing key for permits and hub-issued tasks.
-- Google sign-in plus labelled test owners. Google is optional.
+- Signed sessions. A second live session (seen within 30 s) pauses the agent and
+  alerts the owner. Agents save their session token and reuse it after a restart.
+- Listens on 127.0.0.1 unless configured otherwise.
+- The hub has its own key. Agents are given its ID in advance and refuse orders,
+  contracts and permits it did not sign.
+- Saving the nonce, changing state and writing the log happen in one transaction,
+  one request at a time.
+- Test owners only until Phase 5 adds Google sign-in, which must stay optional.
 - The operator controls everything; owners pause or revoke only their own agents.
-- Registration, profiles, key revocation and replacement. A replacement is approved
-  by the owner's key, linked to the old ID and keeps the full history.
-- Offers, accept or decline, permits, submissions, checks, one retry, reassignment,
-  human approval.
-- The hub fills the verifier's input from the root cause agent's signed output, never
-  from the lead. One revision after an objection.
-- Hub-issued probation tasks, including one verifier task with a deliberately wrong
-  cause.
-- Only the operator releases a quarantined agent. An owner with a quarantined agent
-  needs operator approval to register another.
-- Nonces, sessions, task steps and the log survive a restart.
-- Windows commands to seed and reset demo data. Seeded reputation comes from recorded
-  jobs that pass the real checks, never typed-in scores.
-- Read endpoints for profiles, tasks and the full activity log.
+  The operator token is never printed; startup says which file holds it.
+- Penalties: an owner pausing or revoking mid-job counts as not delivered, and work
+  already handed in is still judged. Operator stops and safety pauses (such as a
+  second session) never penalise; the job is reassigned. Stop all freezes work and
+  restarts deadlines on resume.
+- AI limit: one deadline extension per job, then reassign with no penalty and alert
+  the operator.
+- A replacement ID is approved by the owner's key and linked to the old one. It keeps
+  username, history, probation, quarantine and pause. Agents the operator revoked
+  cannot be replaced.
+- Only the operator releases a quarantine; this restarts the 5-job window, not the
+  scores. An owner with a quarantined agent needs a one-use operator "allow" to
+  register another.
+- A background timer expires offers and jobs and alerts once about a silent lead.
+- Seeded reputation comes only from probation jobs that pass the real checks.
+- One verifier probation task (`rate_limit`) is given a wrong cause on purpose.
+- The lead's report is shown as not verified. A person approving or rejecting it
+  changes no score.
 
 ## Attacks (Phase 4)
 
@@ -251,8 +279,10 @@ from a clean seeded state. Levels: basic / hard / known gap.
 ## Phases
 
 1. Trust core. 2. Hub and API. 3. Agents, Gemini and replay. 4. Attacks.
-5. Frontend. 6. Vouching (only after all three attacks work: a trusted agent backs a
+5. Frontend (includes Google sign-in). 6. Vouching (only after all three attacks work: a trusted agent backs a
 newcomer and loses reputation if it fails). 7. Hosting and documents.
+
+Status: phases 1 and 2 built. Phase 3 is planned and waits for approval.
 
 ## Commands
 
@@ -260,4 +290,8 @@ newcomer and loses reputation if it fails). 7. Hosting and documents.
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python -m pytest -v
+.\.venv\Scripts\python -m vouch.hub              # keep this window open
+.\.venv\Scripts\python -m vouch.demo seed        # in a second window
+.\.venv\Scripts\python -m vouch.demo run
+.\.venv\Scripts\python -m vouch.demo reset       # stop the hub first
 ```
