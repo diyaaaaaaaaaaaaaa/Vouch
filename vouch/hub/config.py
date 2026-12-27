@@ -13,6 +13,8 @@ class Settings:
     host: str = "127.0.0.1"  # this computer only, unless changed on purpose
     port: int = 8000
     operator_token: str = ""  # empty means the hub makes one and stores it
+    demo: bool = False  # offers "Enter as test operator" to this computer only
+    view: bool = False  # shows a copy of an earlier run
 
 
 def _read_text(path: Path) -> str:
@@ -49,4 +51,6 @@ def load_settings() -> Settings:
         host=os.environ.get("VOUCH_HOST") or "127.0.0.1",
         port=int(os.environ.get("VOUCH_PORT") or 8000),
         operator_token=os.environ.get("VOUCH_OPERATOR_TOKEN", ""),
+        demo=os.environ.get("VOUCH_DEMO") == "1",
+        view=os.environ.get("VOUCH_VIEW") == "1",
     )

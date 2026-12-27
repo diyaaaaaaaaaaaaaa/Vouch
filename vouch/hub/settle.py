@@ -45,7 +45,7 @@ def record(
         "score_after": round(score_for_skill(worker, step["skill"], reviews, histories), 4),
     })
     if worker.quarantined and not was_quarantined:
-        update(conn, "agents", "agent_id", worker_id, quarantined=1)
+        controls.set_flags(hub, conn, worker_id, quarantined=1)
         row = store.get_agent(conn, worker_id)
         controls.alert(hub, conn, "quarantined after repeated bad results",
                        agent_id=worker_id, owner_id=row["owner_id"])
@@ -91,7 +91,7 @@ def punish_identity(hub: Hub, conn: sqlite3.Connection, agent_id: str, reason: s
         "INSERT INTO identity_violations (agent_id, skill) VALUES (?, ?)",
         [(agent_id, skill) for skill in skills],
     )
-    update(conn, "agents", "agent_id", agent_id, quarantined=1)
+    controls.set_flags(hub, conn, agent_id, quarantined=1)
     hub.log(conn, "hub", "identity_violation", reason, {"agent_id": agent_id, "skills": skills})
     controls.alert(hub, conn, f"proven identity abuse: {reason}",
                    agent_id=agent_id, owner_id=row["owner_id"])

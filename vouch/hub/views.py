@@ -6,7 +6,7 @@ import sqlite3
 from vouch.core.activity_log import verify_log
 from vouch.core.reputation.scoring import confidence, overall_score, score_for_skill
 from vouch.core.reputation.standing import JobOutcome, on_probation, status
-from vouch.hub import store
+from vouch.hub import constants, controls, store
 from vouch.hub.audit import check_records
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
@@ -76,7 +76,7 @@ def all_agents(conn: sqlite3.Connection) -> list[dict]:
 
 def all_tasks(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
-        "SELECT task_id, case_id, state, lead_id, probation, created_ms, mode"
+        "SELECT task_id, case_id, state, lead_id, probation, created_ms, mode, note"
         " FROM tasks ORDER BY rowid"
     )
     return [dict(row) for row in rows]
@@ -104,6 +104,9 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
         "lead_id": task["lead_id"],
         "probation": bool(task["probation"]),
         "mode": task["mode"],  # live, replay or scripted, fixed at creation
+        "note": task["note"],  # why it needs a person, in the hub's own words
+        "reused": task["reused"],
+        "created_ms": task["created_ms"],
         "reviews": reviews_of(conn, "s.task_id = ?", task_id),
         # Written by the lead and checked by nobody, so it is labelled as such.
         "report": {"text": task["report"], "verified": False} if task["report"] else None,
@@ -127,3 +130,73 @@ def log_status(hub: Hub, conn: sqlite3.Connection) -> dict:
         "broken_index": chain.broken_index,
         "records": {"ok": records.ok, "reason": records.reason},
     }
+
+
+def status_view(hub: Hub, conn: sqlite3.Connection) -> dict:
+    """What every page needs: the mode, stop-all, and which agents are running."""
+    since = hub.clock() - constants.LIVE_SESSION_MS
+    rows = conn.execute(
+        "SELECT DISTINCT agent_id FROM sessions WHERE closed = 0 AND last_seen_ms >= ?", (since,)
+    )
+    mode = controls.run_mode(conn)
+    if hub.settings.view:  # a restarted hub's mode says nothing about how the copy was made
+        tasks = [task for task in all_tasks(conn) if not task["probation"] and task["mode"]]
+        mode = tasks[-1]["mode"] if tasks else "unknown"
+    return {
+        "view": hub.settings.view,
+        "mode": mode,
+        "stop_all": controls.stop_all_is_on(conn),
+        "demo": hub.settings.demo,
+        "online": [row["agent_id"] for row in rows],
+    }
+
+
+def history_view(conn: sqlite3.Connection, agent_id: str) -> list[dict]:
+    """Every change to an agent's score, oldest first, taken from the log."""
+    if not store.get_agent(conn, agent_id):
+        raise Refused("unknown agent", 404)
+    ids = set(store.chain_ids(conn, store.current_id(conn, agent_id)))
+    changes = []
+    for entry in read_log(conn):
+        details = entry["details"]
+        base = {"index": entry["index"], "time_ms": entry["time_ms"], "reason": entry["reason"]}
+        if entry["action"] == "check" and details["job"][1] in ids:
+            step = store.get_step(conn, details["step_id"])
+            changes.append(base | {
+                "kind": "job", "task_id": step["task_id"] if step else None,
+                "skill": details["job"][2], "case_id": details["job"][3],
+                "outcome": details["outcome"], "counted": details["counted"],
+                "before": details["score_before"], "after": details["score_after"],
+            })
+        elif entry["action"] == "identity_violation" and details["agent_id"] in ids:
+            changes.append(base | {"kind": "identity_violation"})
+        elif entry["action"] == "review" and details["review"][2] in ids:
+            changes.append(base | {"kind": "review", "value": details["value"],
+                                   "reviewer_id": details["review"][1]})
+    return changes
+
+
+def story_view(hub: Hub, conn: sqlite3.Connection, task_id: str) -> dict:
+    """The problem, what code measured, and this task's log entries in order."""
+    task = store.get_task(conn, task_id)
+    if not task:
+        raise Refused("unknown task", 404)
+    steps = store.steps_of(conn, task_id)
+    step_ids = {step["step_id"] for step in steps}
+    events = [
+        entry for entry in read_log(conn)
+        if entry["details"].get("task_id") == task_id or entry["details"].get("step_id") in step_ids
+    ]
+    # Only judged work is measured, so reading this cannot test an unsent answer.
+    claims, fix = [], None
+    for step in steps:
+        if step["state"] in ("done", "failed") and step["output"]:
+            output = json.loads(step["output"])["body"]["output"]
+            if step["skill"] == hub.worker_skill:
+                claims.append(output)
+            elif step["skill"] == hub.verifier_skill and step["state"] == "done":
+                fix = output
+    claims += [e["details"]["claim"] for e in events if e["action"] == "revision"
+               and "claim" in e["details"] and task["state"] in ("reporting", "approval",
+                                                                 "approved", "rejected")]
+    return hub.task_type["story"](task["case_id"], claims, fix) | {"events": events}

@@ -104,12 +104,13 @@ def replace(hub: Hub, conn: sqlite3.Connection, actor: Actor, old_id: str, body:
 
     _insert(hub, conn, body, old["registered_ms"])
     new_id = profile["agent_id"]
-    update(conn, "agents", "agent_id", new_id, paused_by=old["paused_by"],
-           quarantined=old["quarantined"], quarantine_from=old["quarantine_from"],
+    update(conn, "agents", "agent_id", new_id, quarantine_from=old["quarantine_from"],
            probation_issued=old["probation_issued"])
+    controls.set_flags(hub, conn, new_id, paused_by=old["paused_by"],
+                       quarantined=old["quarantined"])
     sessions.close_all(conn, old_id)
-    update(conn, "agents", "agent_id", old_id, replaced_by=new_id,
-           revoked_by=old["revoked_by"] or "owner")
+    update(conn, "agents", "agent_id", old_id, replaced_by=new_id)
+    controls.set_flags(hub, conn, old_id, revoked_by=old["revoked_by"] or "owner")
     steps.move_tasks_to_new_key(hub, conn, old_id, new_id)  # before releasing the old ID
     steps.release_agent_steps(hub, conn, old_id, False, True, "replaced by its owner")
     hub.log(conn, actor.name, "replace_key", "owner approved a new key",
@@ -130,7 +131,7 @@ def pause(hub: Hub, conn: sqlite3.Connection, actor: Actor, agent_id: str) -> No
     agent = _controlled_agent(conn, actor, agent_id)
     if agent["paused_by"] == "operator" and actor.role != "operator":
         raise Refused("the operator already paused this agent")
-    update(conn, "agents", "agent_id", agent_id, paused_by=actor.role)
+    controls.set_flags(hub, conn, agent_id, paused_by=actor.role)
     hub.log(conn, actor.name, "pause", "paused by a person", {"agent_id": agent_id})
     steps.release_agent_steps(hub, conn, agent_id, False, actor.role == "owner", "paused by owner")
 
@@ -139,7 +140,7 @@ def resume(hub: Hub, conn: sqlite3.Connection, actor: Actor, agent_id: str) -> N
     agent = _controlled_agent(conn, actor, agent_id)
     if agent["paused_by"] == "operator" and actor.role != "operator":
         raise Refused("only the operator can lift the operator's pause")
-    update(conn, "agents", "agent_id", agent_id, paused_by=None)
+    controls.set_flags(hub, conn, agent_id, paused_by=None)
     hub.log(conn, actor.name, "resume", "resumed by a person", {"agent_id": agent_id})
 
 
@@ -147,7 +148,7 @@ def revoke(hub: Hub, conn: sqlite3.Connection, actor: Actor, agent_id: str) -> N
     agent = _controlled_agent(conn, actor, agent_id)
     if agent["revoked_by"] == "operator":
         raise Refused("already revoked by the operator", 409)
-    update(conn, "agents", "agent_id", agent_id, revoked_by=actor.role)
+    controls.set_flags(hub, conn, agent_id, revoked_by=actor.role)
     sessions.close_all(conn, agent_id)
     hub.log(conn, actor.name, "revoke", "key revoked by a person", {"agent_id": agent_id})
     # An owner's revocation cannot withdraw work already handed in: it is still judged.
@@ -161,7 +162,8 @@ def release(hub: Hub, conn: sqlite3.Connection, agent_id: str) -> None:
     if not agent or not agent["quarantined"]:
         raise Refused("that agent is not quarantined", 409)
     jobs_so_far = len(store.load_history(conn, agent).jobs)
-    update(conn, "agents", "agent_id", agent_id, quarantined=0, quarantine_from=jobs_so_far)
+    update(conn, "agents", "agent_id", agent_id, quarantine_from=jobs_so_far)
+    controls.set_flags(hub, conn, agent_id, quarantined=0)
     hub.log(conn, "operator", "release", "released from quarantine", {"agent_id": agent_id})
 
 

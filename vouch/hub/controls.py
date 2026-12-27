@@ -3,6 +3,7 @@
 import sqlite3
 
 from vouch.hub import constants
+from vouch.hub.db import update
 from vouch.hub.state import Hub, Refused
 
 
@@ -65,3 +66,10 @@ def alert(
             (owner_id, agent_id, text, hub.clock()),
         )
     hub.log(conn, "hub", "alert", text, {"agent_id": agent_id})
+
+
+def set_flags(hub: Hub, conn: sqlite3.Connection, agent_id: str, **values: object) -> None:
+    """Pause, quarantine and revoke state, logged so /log/verify can compare it."""
+    update(conn, "agents", "agent_id", agent_id, **values)
+    hub.log(conn, "hub", "agent_state", "agent state changed",
+            {"agent_id": agent_id, "set": values})

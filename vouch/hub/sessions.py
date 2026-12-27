@@ -54,7 +54,7 @@ def _issue_first_probation(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Ro
 
 
 def _pause_for_second_session(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
-    update(conn, "agents", "agent_id", agent["agent_id"], paused_by="safety")
+    controls.set_flags(hub, conn, agent["agent_id"], paused_by="safety")
     controls.alert(hub, conn, "paused: a second live session used this agent's key",
                    agent_id=agent["agent_id"], owner_id=agent["owner_id"])
     # A safety pause never adds a penalty.

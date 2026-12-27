@@ -32,6 +32,25 @@ QUERIES = {
 }
 
 
+FLAGS = {"paused_by": None, "quarantined": 0, "revoked_by": None}
+
+
+def _check_flags(conn: sqlite3.Connection, entries: list[dict]) -> Result:
+    """Replays each agent's logged state changes and compares the result."""
+    logged: dict[str, dict] = {}
+    for entry in entries:
+        if entry.get("action") == "agent_state":
+            details = entry["details"]
+            logged.setdefault(details["agent_id"], {}).update(details["set"])
+    for row in conn.execute("SELECT agent_id, name, paused_by, quarantined, revoked_by FROM agents"):
+        expected = FLAGS | logged.get(row["agent_id"], {})
+        for flag, value in expected.items():
+            if row[flag] != value:
+                return Result(False, f"agent {row['name']}: {flag} is {row[flag]!r}, "
+                                     f"but the log says {value!r}")
+    return Result(True)
+
+
 def check_records(conn: sqlite3.Connection, entries: list[dict]) -> Result:
     """Names the first row that differs, table by table in the order it was written."""
     logged = _logged(entries)
@@ -45,4 +64,4 @@ def check_records(conn: sqlite3.Connection, entries: list[dict]) -> Result:
             if row is None:
                 return Result(False, f"{table} row {number} {entry} is logged but missing")
             return Result(False, f"{table} row {number} is {row}, but the log says {entry}")
-    return Result(True)
+    return _check_flags(conn, entries)

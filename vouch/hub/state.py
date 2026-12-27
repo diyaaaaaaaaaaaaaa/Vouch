@@ -48,6 +48,7 @@ class Hub:
         self.settings = settings
         self.clock = clock
         self.db = Database(settings.data_dir)
+        self.demo_tokens: dict[str, int] = {}  # hash to expiry; forgotten on restart
         self.key = _load_or_create_key(settings)
         self.hub_id = agent_id_from_public_key(self.key.public_key())
         # Public: agents are given this so they can reject forged orders.

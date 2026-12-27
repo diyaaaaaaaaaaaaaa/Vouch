@@ -10,7 +10,9 @@ from fastapi.responses import JSONResponse
 
 from vouch.hub import agents, auth, constants, controls, discovery, messages, orders
 from vouch.hub import sessions, steps, tasks, views
+from vouch.hub.attack_runner import AttackRunner
 from vouch.hub.body_limit import BodyLimit
+from vouch.hub.dashboard_files import serve_dashboard
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
 
@@ -47,6 +49,8 @@ def create_app(hub: Hub) -> FastAPI:
 
     app = FastAPI(title="Vouch hub", lifespan=lifespan)
     app.add_middleware(BodyLimit, max_bytes=constants.MAX_BODY_BYTES)
+    attacks = AttackRunner(hub.settings.data_dir / "attack_reports")
+    serve_dashboard(app)
 
     @app.exception_handler(Refused)
     def refused(request: Request, error: Refused) -> JSONResponse:
@@ -84,6 +88,13 @@ def create_app(hub: Hub) -> FastAPI:
     @app.post("/auth/login")
     def login(body: dict = Body(...)) -> dict:
         return {"token": run(lambda c: auth.owner_sign_in(hub, c, body, create=False))}
+
+    @app.post("/auth/demo-operator")
+    def demo_operator(request: Request) -> dict:
+        client_host = request.client.host if request.client else ""
+        headers = request.headers
+        return {"token": auth.demo_operator_sign_in(
+            hub, client_host, headers.get("host", ""), headers.get("origin", ""))}
 
     @app.post("/sessions")
     def open_session(body: dict = Body(...)) -> JSONResponse:
@@ -206,6 +217,17 @@ def create_app(hub: Hub) -> FastAPI:
                   lambda c, a: controls.set_run_mode(hub, c, body.get("mode")), True)
         return {}
 
+    @app.post("/attacks")
+    def start_attack(body: dict = Body(...), authorization: str = Header("")) -> dict:
+        as_person(authorization,
+                  lambda c, a: hub.log(c, "operator", "run_attack", "a person ran an attack"), True)
+        attacks.start(body.get("attack"), body.get("level"))
+        return {}
+
+    @app.get("/attacks")
+    def attack_state() -> dict:
+        return attacks.state()
+
     @app.get("/alerts")
     def alerts(authorization: str = Header("")) -> dict:
         def read(conn, actor):
@@ -227,6 +249,18 @@ def create_app(hub: Hub) -> FastAPI:
     def show_agent(agent_id: str) -> dict:
         return run(lambda c: views.agent_view(c, agent_id))
 
+    @app.get("/status")
+    def status() -> dict:
+        return run(lambda c: views.status_view(hub, c))
+
+    @app.get("/agents/{agent_id}/history")
+    def history(agent_id: str) -> dict:
+        return {"changes": run(lambda c: views.history_view(c, agent_id))}
+
+    @app.get("/tasks/{task_id}/story")
+    def story(task_id: str) -> dict:
+        return run(lambda c: views.story_view(hub, c, task_id))
+
     @app.get("/tasks")
     def list_tasks() -> dict:
         return {"tasks": run(views.all_tasks)}
@@ -236,8 +270,8 @@ def create_app(hub: Hub) -> FastAPI:
         return run(lambda c: views.task_view(c, task_id))
 
     @app.get("/log")
-    def log() -> dict:
-        return {"entries": run(read_log)}
+    def log(after: int = -1) -> dict:
+        return {"entries": [e for e in run(read_log) if e["index"] > after]}
 
     @app.get("/log/verify")
     def log_verify() -> dict:

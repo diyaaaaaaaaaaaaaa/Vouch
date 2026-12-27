@@ -46,6 +46,8 @@ def actor_from_token(
 ) -> Actor:
     if token and hmac.compare_digest(token.encode("utf-8"), operator_token.encode("utf-8")):
         return Actor("operator")
+    if token and hub.demo_tokens.get(hash_token(token), 0) > hub.clock():
+        return Actor("operator")
     row = conn.execute(
         "SELECT * FROM owner_logins WHERE token_hash = ?", (hash_token(token),)
     ).fetchone()
@@ -91,4 +93,17 @@ def owner_sign_in(hub: Hub, conn: sqlite3.Connection, body: dict, create: bool) 
         "INSERT INTO owner_logins VALUES (?, ?, ?)",
         (hash_token(token), owner_id, hub.clock() + constants.OWNER_LOGIN_MS),
     )
+    return token
+
+
+def demo_operator_sign_in(hub: Hub, client_host: str, host: str, origin: str) -> str:
+    """A separate short-lived token, so the real operator token never reaches a browser."""
+    if not hub.settings.demo or hub.settings.host != "127.0.0.1":
+        raise Refused("this hub is not in demo mode", 404)
+    local = {f"127.0.0.1:{hub.settings.port}", f"localhost:{hub.settings.port}"}
+    # Host stops DNS rebinding; Origin stops another website's page from asking.
+    if client_host != "127.0.0.1" or host not in local or origin != f"http://{host}":
+        raise Refused("only a page served by this hub on this computer may do that")
+    token = secrets.token_urlsafe(32)
+    hub.demo_tokens[hash_token(token)] = hub.clock() + constants.OWNER_LOGIN_MS
     return token

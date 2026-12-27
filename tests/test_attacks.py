@@ -13,7 +13,7 @@ ALL = [(attack, level) for attack in ATTACKS for level in LEVELS]
 # (result, {agent: (overall before, after, status after)}) for every agent that changed
 EXPECTED = {
     ("impersonation", "basic"): (BLOCKED, {"attacker": (57.1, 30.8, "quarantined")}),
-    ("impersonation", "hard"): (GOT_THROUGH, {"attacker": (57.1, 30.8, "quarantined")}),
+    ("impersonation", "hard"): (BLOCKED, {"attacker": (57.1, 30.8, "quarantined")}),
     ("impersonation", "gap"): (GOT_THROUGH, {
         "cause-finder": (57.1, 30.8, "revoked"),
         "cause-rival": (57.1, 62.5, "paused"),

@@ -1,6 +1,7 @@
 """The one function that runs an attack, for the command line and later the dashboard."""
 
 import json
+import os
 from pathlib import Path
 
 from vouch.attacks import bad_work, fake_reviews, impersonation
@@ -13,7 +14,7 @@ ATTACKS = {
     "bad-work": bad_work,
 }
 LEVELS = ("basic", "hard", "gap")
-REPORT_DIR = ROOT / "attack_reports"
+REPORT_DIR = Path(os.environ.get("VOUCH_REPORT_DIR") or ROOT / "attack_reports")
 
 
 def run_attack(attack: str, level: str) -> dict:

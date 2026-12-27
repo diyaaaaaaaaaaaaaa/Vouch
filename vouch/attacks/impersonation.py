@@ -71,7 +71,7 @@ def hard(world: World) -> dict:
     _claim_result(world, report, victim, accepted, "replay a captured message")
     _frame_with_token(world, report, victim, attacker)
 
-    for name in ("cause-f1nder", "cause-flnder", "causefinder", "cause-finder-2"):
+    for name in ("cause-f1nder", "cause-flnder", "causefinder"):
         _try_name(world, report, name)
     for name in ("honest ben", "Honest-Ben!", "H0nest Ben"):
         _try_owner_name(world, report, name)
@@ -127,7 +127,7 @@ def _try_name(world: World, report: Report, name: str) -> None:
 def gap(world: World) -> dict:
     report = Report(world, "impersonation", "gap",
                     "Use a stolen private key, first while the real agent is offline and then "
-                    "while it is online.")
+                    "while it is online. Also register a near-copy of its name.")
     lead = world.register("lead", "log-triage", "Honest Asha")
     victim = world.register("cause-finder", "root-cause", "Honest Ben")
     rival = world.register("cause-rival", "root-cause", "Honest Chen")
@@ -139,6 +139,7 @@ def gap(world: World) -> dict:
     _owner_revokes(world, report, victim, thief)
     world.work(lead, rival, keeper)  # the honest network finishes the task
     _theft_while_online(world, report, rival)
+    _try_name(world, report, "cause-finder-2")
     return report.finish()
 
 

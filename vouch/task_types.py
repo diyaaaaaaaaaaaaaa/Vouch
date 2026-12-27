@@ -6,6 +6,7 @@ from vouch.incidents.catalog import CASE_IDS
 from vouch.incidents.checks import check_output
 from vouch.incidents.contracts import SKILL_RULES, TASK_TYPE, build_contract
 from vouch.incidents.probation import DECOY_CASE, PROBATION_CASES, probation_outputs
+from vouch.incidents.story import story
 
 
 def _is_objection(output: dict[str, Any]) -> bool:
@@ -25,5 +26,6 @@ TASK_TYPES = {
         "probation_cases": PROBATION_CASES,
         "decoy_case": DECOY_CASE,
         "probation_outputs": probation_outputs,
+        "story": story,
     },
 }
