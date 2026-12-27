@@ -1,0 +1,18 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "a57432cbd28d7106b6ed129784ddf47ba8d7e1dda335c57d79653eadefdfff24",
+  "answer": {
+    "choices": [
+      {
+        "skill": "root-cause",
+        "name": "cause-finder",
+        "reason": "I hired cause-finder because it has a score of 70.0 and may_choose is true."
+      },
+      {
+        "skill": "fix-verification",
+        "name": "verify-keeper",
+        "reason": "I hired verify-keeper because it has a score of 70.0, may_choose is true, and its owner is different from cause-finder."
+      }
+    ]
+  }
+}

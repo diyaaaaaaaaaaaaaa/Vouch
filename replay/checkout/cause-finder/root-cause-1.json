@@ -1,0 +1,21 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "6c34a8b025203520c55dc089bbb61f40aca1de90b5fc0f4fc26d6fbf0fb4b06e",
+  "answer": {
+    "cause_setting": "db_pool_size",
+    "evidence": [
+      {
+        "line_id": "L04",
+        "quote": "Database connection pool started with 5 connections"
+      },
+      {
+        "line_id": "L06",
+        "quote": "All 5 database connections busy; requests are queueing"
+      },
+      {
+        "line_id": "L07",
+        "quote": "Checkout failed: timed out waiting for a database connection"
+      }
+    ]
+  }
+}
