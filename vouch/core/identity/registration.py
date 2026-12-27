@@ -10,6 +10,8 @@ from vouch.core.result import Result
 
 REGISTRATION_PURPOSE = "vouch-registration"
 REPLACEMENT_PURPOSE = "vouch-replacement"  # owner approves a new key for an old agent
+MAX_DESCRIPTION_LENGTH = 300
+MAX_NONCE_LENGTH = 128
 
 REGISTRATION_FIELDS: dict[str, type] = {
     "agent_id": str,
@@ -39,11 +41,13 @@ def verify_registration(
     nonces: NonceStore,
     known_agent_ids: set[str],
     known_skills: set[str],
+    known_permissions: set[str],
 ) -> Result:
     """known_agent_ids must hold every ID ever registered, including revoked ones."""
     return _verify(
         profile, REGISTRATION_FIELDS, REGISTRATION_PURPOSE, owner_signature,
         agent_signature, now_ms, nonces, known_agent_ids, known_skills,
+        known_permissions,
     )
 
 
@@ -55,12 +59,14 @@ def verify_replacement(
     nonces: NonceStore,
     known_agent_ids: set[str],
     known_skills: set[str],
+    known_permissions: set[str],
 ) -> Result:
     """A registration that also names the old ID it takes over ("replaces")."""
     fields = {**REGISTRATION_FIELDS, "replaces": str}
     return _verify(
         profile, fields, REPLACEMENT_PURPOSE, owner_signature,
         agent_signature, now_ms, nonces, known_agent_ids, known_skills,
+        known_permissions,
     )
 
 
@@ -74,6 +80,7 @@ def _verify(
     nonces: NonceStore,
     known_agent_ids: set[str],
     known_skills: set[str],
+    known_permissions: set[str],
 ) -> Result:
     if not _is_well_formed(profile, fields):
         return Result(False, "missing, extra or wrongly typed field")
@@ -81,6 +88,13 @@ def _verify(
     # Identity penalties are applied per skill, so no skills would mean no penalty.
     if not skills or len(set(skills)) != len(skills) or not set(skills) <= known_skills:
         return Result(False, "skills must be a non-empty list of known skills, no repeats")
+    permissions = profile["permissions"]
+    if len(set(permissions)) != len(permissions) or not set(permissions) <= known_permissions:
+        return Result(False, "permissions must be known to the task type, no repeats")
+    if len(profile["description"]) > MAX_DESCRIPTION_LENGTH:
+        return Result(False, f"description is over {MAX_DESCRIPTION_LENGTH} characters")
+    if len(profile["nonce"]) > MAX_NONCE_LENGTH:
+        return Result(False, "nonce is too long")
     if profile["agent_id"] in known_agent_ids:
         return Result(False, "this agent ID was already registered")
     if profile["agent_id"] == profile["owner_id"]:

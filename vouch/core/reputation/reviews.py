@@ -63,6 +63,8 @@ def review_adjustment(
     reviewee: History, skill: str, reviews: list[Review], histories: dict[str, History]
 ) -> float:
     """Points to add to one skill score; always within 5 either way."""
+    # Repeating solved work earns nothing, so reviewing it must earn nothing either.
+    counted = {job.job_id for job in reviewee.jobs if job.counted}
     seen_from: Counter[str] = Counter()
     total_weight = 0.0
     weighted_value = 0.0
@@ -74,6 +76,8 @@ def review_adjustment(
             continue
         reviewer = histories.get(review.reviewer_id)
         weight = review_weight(reviewer, reviewee, seen_from[review.reviewer_id])
+        if review.job_id not in counted:
+            weight = 0.0
         total_weight += weight
         weighted_value += weight * review.value / constants.REVIEW_VALUE_LIMIT
     # The extra 3 in the divisor keeps this below the maximum however many reviews.

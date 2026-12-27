@@ -17,6 +17,7 @@ from vouch.core.reputation.scoring import (
 from vouch.core.reputation.standing import (
     AgentStatus,
     History,
+    Job,
     JobOutcome,
     apply_identity_violation,
     final_outcome,
@@ -219,7 +220,14 @@ def test_self_review_is_an_identity_violation():
     assert not check.ok and check.identity_violation
 
 
+def jobs_for(worker, reviews):
+    """A counted job behind every review, without touching the worker's passes."""
+    worker.jobs += [Job(r.job_id, r.skill, r.job_id, PASS, counted=True) for r in reviews]
+
+
 def adjustment(worker, reviewers, reviews):
+    worker.jobs = []
+    jobs_for(worker, reviews)
     histories = {history.agent_id: history for history in [worker, *reviewers]}
     return review_adjustment(worker, "root-cause", reviews, histories)
 
@@ -250,9 +258,7 @@ def test_100_fake_reviews_move_a_score_at_most_5(value):
     worker = agent()
     reviewers = [proven(f"fake-{i}") for i in range(100)]
     many = [review(f"fake-{i}", job=f"j{i}", value=value) for i in range(100)]
-    histories = {history.agent_id: history for history in reviewers}
-    change = score_for_skill(worker, "root-cause", many, histories) - 25
-    assert 4 < abs(change) <= 5
+    assert 4 < abs(adjustment(worker, reviewers, many)) <= 5
 
 
 def test_100_reviews_from_one_account_move_even_less():
@@ -264,5 +270,26 @@ def test_100_reviews_from_one_account_move_even_less():
 def test_reviews_only_change_the_reviewed_skill():
     worker, lead = agent(), proven("lead")
     histories = {"lead": lead}
-    assert score_for_skill(worker, "log-triage", [review()], histories) == 25
-    assert score_for_skill(worker, "root-cause", [review()], histories) > 25
+    jobs_for(worker, [review()])
+    for skill in ("log-triage", "root-cause"):
+        without = score_for_skill(worker, skill, [], histories)
+        change = score_for_skill(worker, skill, [review()], histories) - without
+        assert (change > 0) is (skill == "root-cause")
+
+
+def test_only_a_counted_job_gives_its_review_weight():
+    worker, lead = agent(), proven("lead")
+    worker.jobs = [
+        Job("first", "root-cause", "checkout", PASS, counted=True),
+        Job("repeat", "root-cause", "checkout", PASS, counted=False),
+        Job("failed", "root-cause", "checkout", WRONG, counted=True),
+    ]
+    histories = {"worker": worker, "lead": lead}
+
+    def moved(job: str, value: int) -> float:
+        given = [review(job=job, value=value)]
+        return review_adjustment(worker, "root-cause", given, histories)
+
+    assert moved("first", 100) > 0
+    assert moved("repeat", 100) == 0 and moved("no-such-job", 100) == 0
+    assert moved("failed", -100) < 0

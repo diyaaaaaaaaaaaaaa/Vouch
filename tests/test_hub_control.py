@@ -1,6 +1,7 @@
 """Human control, permits, forged orders, restarts and all-or-nothing saving."""
 
 import json
+import secrets
 import sqlite3
 import threading
 
@@ -130,7 +131,7 @@ def test_agent_refuses_anything_the_hub_did_not_sign(seeded):
     assert "bad signature" in reason({**order, "body": {**order["body"], "attempt": 9}})
 
     def altered(**changes) -> dict:
-        return resign(seeded, {**order, "nonce": str(changes), "body": {**order["body"], **changes}})
+        return resign(seeded, {**order, "nonce": secrets.token_hex(16), "body": {**order["body"], **changes}})
 
     permit = {**order["body"]["permit"], "actions": ["everything"]}
     assert "permit is not signed" in reason(altered(permit=permit))
@@ -158,7 +159,7 @@ def test_task_survives_a_hub_restart_midway(seeded):
 def test_used_nonces_survive_a_restart(world):
     agent = world.add_agent("cause-one", "root-cause")
     message = agent.make_message("accept", {})
-    headers = {"Authorization": f"Bearer {agent.token}"}
+    headers = agent.delivery_headers(message)
     world.http.post("/messages", json=message, headers=headers)
     world.hub.db.close()
     world.start()
@@ -179,7 +180,7 @@ def test_a_crash_leaves_nothing_half_saved(seeded, monkeypatch):
     def crash(*args, **kwargs):
         raise RuntimeError("power cut")
 
-    headers = {"Authorization": f"Bearer {client.token}"}
+    headers = client.delivery_headers(message)
     with monkeypatch.context() as patch:
         patch.setattr("vouch.hub.steps._after_worker", crash)
         with pytest.raises(RuntimeError):
@@ -199,7 +200,7 @@ def test_two_requests_cannot_both_take_one_job(seeded):
     codes = []
 
     def post(message):
-        headers = {"Authorization": f"Bearer {client.token}"}
+        headers = client.delivery_headers(message)
         codes.append(seeded.http.post("/messages", json=message, headers=headers).status_code)
 
     threads = [threading.Thread(target=post, args=(m,)) for m in messages]

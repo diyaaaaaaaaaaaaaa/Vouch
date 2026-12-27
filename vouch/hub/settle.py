@@ -36,6 +36,8 @@ def record(
            check_outcome=outcome.value, check_reason=reason)
     hub.log(conn, "hub", "check", reason, {
         "step_id": step["step_id"],
+        "job": [job.job_id, step["agent_id"], job.skill, job.case_id, outcome.value,
+                int(job.counted)],
         "agent_id": worker_id,
         "outcome": outcome.value,
         "counted": job.counted,
@@ -90,7 +92,22 @@ def punish_identity(hub: Hub, conn: sqlite3.Connection, agent_id: str, reason: s
         [(agent_id, skill) for skill in skills],
     )
     update(conn, "agents", "agent_id", agent_id, quarantined=1)
-    hub.log(conn, "hub", "identity_violation", reason, {"agent_id": agent_id})
+    hub.log(conn, "hub", "identity_violation", reason, {"agent_id": agent_id, "skills": skills})
     controls.alert(hub, conn, f"proven identity abuse: {reason}",
                    agent_id=agent_id, owner_id=row["owner_id"])
     steps.release_agent_steps(hub, conn, agent_id, True, False, "quarantined")
+    _warn_about_siblings(hub, conn, row)
+
+
+def _warn_about_siblings(hub: Hub, conn: sqlite3.Connection, abuser: sqlite3.Row) -> None:
+    """Suspicion, not proof: a person is told and nobody else is penalised."""
+    names = [
+        row["name"] for row in store.current_agents(conn)
+        if row["owner_id"] == abuser["owner_id"] and row["agent_id"] != abuser["agent_id"]
+    ]
+    if names:
+        controls.alert(
+            hub, conn,
+            f"the owner of '{abuser['name']}' also has these agents: {', '.join(sorted(names))}",
+            agent_id=abuser["agent_id"],
+        )

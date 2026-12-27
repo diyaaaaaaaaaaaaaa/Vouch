@@ -2,8 +2,8 @@
 
 import sqlite3
 
-from vouch.core.identity.messages import verify_message
-from vouch.hub import controls, sessions, settle, steps, tasks
+from vouch.core.identity.messages import is_delivered_by, verify_message
+from vouch.hub import constants, controls, sessions, settle, steps, tasks
 from vouch.hub.db import SqlNonceStore
 from vouch.hub.state import Hub, Refused, Reply
 
@@ -15,7 +15,7 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
         case "accept":
             steps.accept(hub, conn, agent, step_id)
         case "decline":
-            steps.decline(hub, conn, agent, step_id, str(body.get("reason"))[:200])
+            steps.decline(hub, conn, agent, step_id, str(body.get("reason"))[:constants.MAX_REASON])
         case "submit":
             steps.submit(hub, conn, agent, body, message)
         case "waiting":
@@ -31,10 +31,18 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
     return Reply()
 
 
-def handle_message(hub: Hub, conn: sqlite3.Connection, token: str, message: dict) -> Reply:
+def handle_message(
+    hub: Hub, conn: sqlite3.Connection, token: str, message: dict, delivery: str
+) -> Reply:
     """The nonce, the change and the log entry are saved together or not at all."""
     agent = sessions.agent_for_token(hub, conn, token)
     agent_id = agent["agent_id"]
+    # A token alone proves nothing, so nobody is penalised without this signature.
+    if not is_delivered_by(message, delivery, agent_id):
+        reason = "no valid delivery signature from this session's agent"
+        controls.alert(hub, conn, f"{reason}: its session token may be stolen",
+                       agent_id=agent_id, owner_id=agent["owner_id"])
+        return Reply(401, {"reason": reason})
     check = verify_message(message, agent_id, hub.clock(), SqlNonceStore(conn))
     if check.impersonation:
         settle.punish_identity(hub, conn, agent_id, check.reason)

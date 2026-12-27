@@ -98,7 +98,7 @@ def test_impersonation_punishes_the_session_agent_not_the_victim(world):
     attacker = world.add_agent("attacker", "root-cause")
     message = attacker.make_message("accept", {"step_id": "x"})
     message["sender"] = victim.agent_id  # signature now wrong too: still impersonation
-    headers = {"Authorization": f"Bearer {attacker.token}"}
+    headers = attacker.delivery_headers(message)
     assert world.http.post("/messages", json=message, headers=headers).status_code == 403
     assert world.profile("attacker")["status"] == "quarantined"
     assert world.profile("attacker")["overall_score"] == 10
@@ -109,7 +109,7 @@ def test_impersonation_punishes_the_session_agent_not_the_victim(world):
 def test_own_replay_is_refused_without_penalty(world):
     agent = world.add_agent("cause-one", "root-cause")
     message = agent.make_message("accept", {"step_id": "nothing"})
-    headers = {"Authorization": f"Bearer {agent.token}"}
+    headers = agent.delivery_headers(message)
     first = world.http.post("/messages", json=message, headers=headers)
     again = world.http.post("/messages", json=message, headers=headers)
     assert first.status_code == 404  # refused action, but its nonce is now used
@@ -185,7 +185,7 @@ def test_replacement_cannot_escape_quarantine_or_probation(world):
     attacker = world.add_agent("attacker", "root-cause", "Mallory")
     message = attacker.make_message("accept", {})
     message["sender"] = "did:key:zsomeoneelse"
-    headers = {"Authorization": f"Bearer {attacker.token}"}
+    headers = attacker.delivery_headers(message)
     world.http.post("/messages", json=message, headers=headers)
     world.agents["new"] = replace_key(world, "Mallory", attacker, "attacker", "root-cause")
     profile = world.profile("new")
@@ -205,7 +205,7 @@ def test_owner_with_a_quarantined_agent_needs_the_operator(world):
     message = agent.make_message("accept", {})
     message["sender"] = "did:key:zother"
     world.http.post("/messages", json=message,
-                    headers={"Authorization": f"Bearer {agent.token}"})
+                    headers=agent.delivery_headers(message))
     with pytest.raises(HubRefused, match="operator must allow"):
         world.add_agent("second", "root-cause", "Mallory")
     world.operator(f"/owners/{world.owner('Mallory').owner_id}/allow")

@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from vouch.hub import agents, auth, constants, controls, discovery, messages, orders
 from vouch.hub import sessions, steps, tasks, views
+from vouch.hub.body_limit import BodyLimit
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
 
@@ -41,14 +42,17 @@ def create_app(hub: Hub) -> FastAPI:
         timer.join()
 
     app = FastAPI(title="Vouch hub", lifespan=lifespan)
+    app.add_middleware(BodyLimit, max_bytes=constants.MAX_BODY_BYTES)
 
     @app.exception_handler(Refused)
     def refused(request: Request, error: Refused) -> JSONResponse:
         # The request's own changes were rolled back, so the refusal is logged apart.
         if request.method != "GET":
             with hub.db.transaction() as conn:
-                details = {"method": request.method, "path": request.url.path}
-                hub.log(conn, "hub", "refused_request", error.reason, details)
+                path = request.url.path[:constants.MAX_LOGGED_PATH]
+                details = {"method": request.method, "path": path}
+                reason = error.reason[:constants.MAX_REASON]
+                hub.log(conn, "hub", "refused_request", reason, details)
         return JSONResponse({"reason": error.reason}, status_code=error.status)
 
     def run(work: Callable) -> Any:
@@ -95,8 +99,14 @@ def create_app(hub: Hub) -> FastAPI:
         return run(read)
 
     @app.post("/messages")
-    def message(body: dict = Body(...), authorization: str = Header("")) -> JSONResponse:
-        reply = run(lambda c: messages.handle_message(hub, c, _token(authorization), body))
+    def message(
+        body: dict = Body(...),
+        authorization: str = Header(""),
+        x_vouch_delivery: str = Header(""),
+    ) -> JSONResponse:
+        reply = run(lambda c: messages.handle_message(
+            hub, c, _token(authorization), body, x_vouch_delivery
+        ))
         return JSONResponse(reply.body, status_code=reply.status)
 
     @app.get("/discovery")

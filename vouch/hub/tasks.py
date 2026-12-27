@@ -8,9 +8,9 @@ from vouch.hub.db import update
 from vouch.hub.state import Hub, Refused, Reply, new_id
 
 
-def _text(value: object, what: str) -> str:
-    if not isinstance(value, str) or not value.strip() or len(value) > constants.MAX_TEXT:
-        raise Refused(f"{what} must be 1 to {constants.MAX_TEXT} characters of text", 400)
+def _text(value: object, what: str, limit: int = constants.MAX_REASON) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise Refused(f"{what} must be 1 to {limit} characters of text", 400)
     return value.strip()
 
 
@@ -101,7 +101,7 @@ def plan(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> 
 
 def report(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> None:
     task = _led_task(conn, agent, str(body.get("task_id")), "reporting")
-    text = _text(body.get("text"), "report")
+    text = _text(body.get("text"), "report", constants.MAX_TEXT)
     update(conn, "tasks", "task_id", task["task_id"], report=text, state="approval",
            lead_deadline_ms=None)
     hub.log(conn, agent["agent_id"], "report", "final report written", {"task_id": task["task_id"]})
@@ -172,6 +172,7 @@ def review(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -
         "INSERT INTO reviews VALUES (?, ?, ?, ?, ?)",
         (given.job_id, given.reviewer_id, given.reviewee_id, given.skill, given.value),
     )
+    record = [given.job_id, given.reviewer_id, given.reviewee_id, given.skill, given.value]
     hub.log(conn, agent["agent_id"], "review", "reviewed a hired job",
-            {"job_id": given.job_id, "value": given.value})
+            {"job_id": given.job_id, "value": given.value, "review": record})
     return Reply()

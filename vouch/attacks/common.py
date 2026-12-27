@@ -13,9 +13,11 @@ def try_to(action) -> tuple[bool, str]:
     return True, "ACCEPTED"
 
 
-def post_message(world: World, message: dict, token: str) -> tuple[bool, str]:
+def post_message(
+    world: World, message: dict, token: str, delivery: str = ""
+) -> tuple[bool, str]:
     """Send exact bytes over the wire, as someone who captured or forged them would."""
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"Authorization": f"Bearer {token}", "X-Vouch-Delivery": delivery}
     response = world.http.post("/messages", json=message, headers=headers)
     if response.status_code == 200:
         return True, "ACCEPTED"

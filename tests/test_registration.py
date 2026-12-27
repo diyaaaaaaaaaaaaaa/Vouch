@@ -9,6 +9,7 @@ from vouch.core.identity.usernames import validate_username
 
 NOW = 1_800_000_000_000
 SKILLS = {"log-triage", "root-cause"}
+PERMITTED = {"read_incident", "submit_output"}
 
 
 def make_profile(owner_id: str, agent_id: str, **changes) -> dict:
@@ -34,6 +35,7 @@ def register(profile, owner_key, agent_key, nonces=None, known=None):
         nonces or NonceStore(),
         known or set(),
         SKILLS,
+        PERMITTED,
     )
 
 
@@ -64,7 +66,7 @@ def test_changed_profile_breaks_the_signatures(pair):
     profile = make_profile(owner_id, agent_id)
     signatures = (sign_registration(profile, owner_key), sign_registration(profile, agent_key))
     profile["permissions"] = ["everything"]
-    assert not verify_registration(profile, *signatures, NOW, NonceStore(), set(), SKILLS).ok
+    assert not verify_registration(profile, *signatures, NOW, NonceStore(), set(), SKILLS, PERMITTED).ok
 
 
 def test_known_id_is_refused_even_if_revoked(pair):
@@ -103,7 +105,7 @@ def test_empty_repeated_or_unknown_skills_are_refused(pair, skills):
 
 @pytest.mark.parametrize("profile", [None, [], "profile", 5])
 def test_a_profile_that_is_not_an_object_is_refused(profile):
-    assert not verify_registration(profile, "a", "b", NOW, NonceStore(), set(), SKILLS).ok
+    assert not verify_registration(profile, "a", "b", NOW, NonceStore(), set(), SKILLS, PERMITTED).ok
 
 
 @pytest.mark.parametrize("name", ["abc", "a-b", "root-cause-2", "a" * 32])

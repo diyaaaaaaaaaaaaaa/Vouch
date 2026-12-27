@@ -7,6 +7,7 @@ from vouch.core.activity_log import verify_log
 from vouch.core.reputation.scoring import confidence, overall_score, score_for_skill
 from vouch.core.reputation.standing import JobOutcome, on_probation, status
 from vouch.hub import store
+from vouch.hub.audit import check_records
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
 
@@ -97,5 +98,13 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
 
 
 def log_status(hub: Hub, conn: sqlite3.Connection) -> dict:
-    check = verify_log(read_log(conn), hub.db.saved_log_head())
-    return {"ok": check.ok, "reason": check.reason, "broken_index": check.broken_index}
+    """Two separate questions: is the log chain whole, and do the tables match it?"""
+    entries = read_log(conn)
+    chain = verify_log(entries, hub.db.saved_log_head())
+    records = check_records(conn, entries)
+    return {
+        "ok": chain.ok and records.ok,
+        "reason": chain.reason,  # about the log chain only
+        "broken_index": chain.broken_index,
+        "records": {"ok": records.ok, "reason": records.reason},
+    }

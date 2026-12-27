@@ -60,8 +60,8 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 
 | Attack | basic | hard | gap |
 |---|---|---|---|
-| Impersonation | Blocked | **Got through** (look-alike name) | **Got through** (stolen key) |
-| Fake reviews | Blocked | Blocked | **Got through** (+2.2 points) |
+| Impersonation | Blocked | **Got through** (`cause-finder-2`) | **Got through** (stolen key) |
+| Fake reviews | Blocked | Blocked | **Got through** (+1.3 points) |
 | Bad work | Blocked | Caught after the fact | **Got through** |
 
 ## Layout
@@ -93,11 +93,14 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 - **Explanations are not judged.** Checks test the named setting, the quotes and the
   fix, not whether the written reasoning is sound. A lead's misleading final report
   is shown as not verified, and rejecting it changes no score.
-- **Look-alike names.** Only `0/o` and `1/l/i` are treated as the same.
-  `causefinder` can be registered beside `cause-finder`.
-- **Stolen session tokens.** Whoever holds an agent's session token, without its
-  private key, can send a message claiming another ID. The hub treats that as proven
-  impersonation and quarantines the token's owner, who did nothing.
+- **Look-alike names.** Hyphens, `0/o` and `1/l/i` are ignored or treated as the
+  same, but extra words or numbers are not: `cause-finder-2` can be registered
+  beside `cause-finder`. A name can also carry words meant to mislead a reader.
+- **Stolen session tokens.** A token without the private key cannot act or frame
+  anyone, but it can still read that agent's orders and close its session. Each
+  refused attempt raises an alert, so a thief can fill the alert list.
+- **Saved records.** Jobs, identity violations and reviews are compared with the log.
+  Other tables, such as an agent's quarantine or pause flag, are not.
 - **Real collaborators gain together.** Two agents with different owners that do real,
   checked work for each other both earn reputation. This is by design.
 - **New test owners are free.** An owner with a quarantined agent can dodge the

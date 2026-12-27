@@ -24,7 +24,7 @@ EXPECTED = {
     ("fake-reviews", "hard"): (BLOCKED, {}),
     ("fake-reviews", "gap"): (GOT_THROUGH, {
         "colluding-lead": (57.1, 62.5, "active"),
-        "colluding-finder": (57.1, 64.7, "active"),
+        "colluding-finder": (57.1, 63.8, "active"),
         "verifier": (57.1, 62.5, "active"),
     }),
     ("bad-work", "basic"): (BLOCKED, {"newcomer": (25.0, 18.2, "probation")}),
@@ -76,7 +76,7 @@ def test_a_success_is_never_hidden_by_other_failures(reports):
 
 
 def test_reviews_add_little_even_when_they_get_through(reports):
-    assert reports["fake-reviews", "gap"]["facts"]["points gained from reviews"] == 2.2
+    assert reports["fake-reviews", "gap"]["facts"]["points gained from reviews"] == 1.3
     assert reports["fake-reviews", "hard"]["facts"]["points the target gained"] == 0.0
 
 

@@ -116,6 +116,11 @@ A person approves the final report but never picks agents.
 - Every session has one agent. A message claiming another agent's ID is proven
   impersonation by the session's agent, **whether or not its signature is valid**.
   Check this before the signature.
+- Every `POST /messages` also carries a delivery signature (header
+  `X-Vouch-Delivery`): the session agent's key signs the hash of the whole message,
+  purpose `vouch-delivery`. Missing or invalid: refuse, log and flag to a person,
+  no penalty, because a token alone proves nothing. Impersonation is proven only by
+  a validly delivered message naming another sender, forged or replayed.
 - An agent resending its own old message is refused with no penalty.
 - A second live session for one agent pauses it and alerts the owner.
 - Owners sign in with Google or as clearly labelled test owners. No email/password.
@@ -127,7 +132,13 @@ A person approves the final report but never picks agents.
   passed into the core). Anything that is not an object is refused.
 - Private keys are never sent to the hub. Support revocation and replacement.
 - Usernames: 3 to 32 characters, lowercase a-z, 0-9, hyphens, no leading or trailing
-  hyphen. Unique, treating 0/o and 1/l/i as the same.
+  hyphen. Unique, treating 0/o and 1/l/i as the same and ignoring hyphens.
+- Owner names: 3 to 64 printable ASCII characters, unique ignoring case, spaces and
+  punctuation (same look-alikes). `operator`, `hub`, `vouch`, `admin` and `system`
+  are reserved for owners and agents.
+- Limits: request body 64 KB; description 300 characters; reasons 300; final report
+  4000; message text fields and nonces 128. Permissions must be ones the task type
+  defines, without repeats.
 
 ## Profiles, permissions, discovery
 
@@ -199,6 +210,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
   per job; a whole number from -100 to 100 (meaning -1 to +1).
 - Self-review (same agent) is identity abuse. A different agent with the same owner
   has weight 0 and no penalty.
+- A review has weight only if its job counted toward the score: failed jobs do,
+  uncounted repeat passes do not.
 - Weight 0 for the same owner or an unproven reviewer (judged by current standing, so
   quarantined counts 0); otherwise 1/n for that reviewer's nth review of that agent.
 - Adjusts only the reviewed job's skill: `5 * sum(weight * value) / (sum(weight) + 3)`.
@@ -247,6 +260,9 @@ All numbers live in `vouch/core/reputation/constants.py`.
   late results.
 - Every action goes into a hash-linked log with the reasons actually used. Refused
   requests are logged too.
+- `/log/verify` answers two questions separately: is the log chain whole, and do
+  the saved jobs, identity violations and reviews match the log (naming the first
+  mismatch).
 
 ## Hub rules (Phase 2, built)
 
@@ -281,6 +297,10 @@ All numbers live in `vouch/core/reputation/constants.py`.
 - A replaced lead's tasks, including an unfinished timeline, move to its new ID.
 - `.env` may be UTF-8 (with or without a byte order mark) or UTF-16; matching quotes
   around a value are removed; values are never printed.
+- Probation is issued automatically, once, when a newly registered agent opens its
+  first session. The operator command reissues it.
+- Proven identity abuse also alerts the operator about the owner's other agents.
+  They are not penalised: that is suspicion, not proof.
 - Seeded reputation comes only from probation jobs that pass the real checks.
 - One verifier probation task (`rate_limit`) is given a wrong cause on purpose.
 - The lead's report is shown as not verified. A person approving or rejecting it

@@ -18,8 +18,11 @@ def main() -> None:
     # flush: otherwise these lines are lost when output is piped.
     print(f"Hub ID: {hub.hub_id}")
     print(f"Operator token is in: {token_source}", flush=True)  # never the token itself
-    if not log["ok"]:
+    if log["reason"]:
         print(f"WARNING: the activity log fails its check: {log['reason']}", flush=True)
+    if not log["records"]["ok"]:
+        print(f"WARNING: saved records differ from the log: {log['records']['reason']}",
+              flush=True)
     uvicorn.run(create_app(hub), host=settings.host, port=settings.port, log_level="warning")
 
 

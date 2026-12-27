@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS agents (
     agent_id TEXT PRIMARY KEY, owner_id TEXT, name TEXT, profile TEXT,
     owner_signature TEXT, agent_signature TEXT, replaces TEXT, replaced_by TEXT,
     registered_ms INTEGER, paused_by TEXT, quarantined INTEGER DEFAULT 0,
-    revoked_by TEXT, quarantine_from INTEGER DEFAULT 0);
+    revoked_by TEXT, quarantine_from INTEGER DEFAULT 0,
+    probation_issued INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, agent_id TEXT, last_seen_ms INTEGER,
     closed INTEGER DEFAULT 0);

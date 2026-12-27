@@ -20,6 +20,10 @@ def _known_skills(hub: Hub) -> set[str]:
     return set(hub.task_type["skills"])
 
 
+def _known_permissions(hub: Hub) -> set[str]:
+    return {action for rules in hub.task_type["skills"].values() for action in rules.allowed_actions}
+
+
 def _insert(hub: Hub, conn: sqlite3.Connection, body: dict, registered_ms: int) -> None:
     profile = body["profile"]
     conn.execute(
@@ -46,6 +50,7 @@ def register(hub: Hub, conn: sqlite3.Connection, actor: Actor, body: dict) -> st
     result = verify_registration(
         body["profile"], body.get("owner_signature"), body.get("agent_signature"),
         hub.clock(), SqlNonceStore(conn), _known_ids(hub, conn), _known_skills(hub),
+        _known_permissions(hub),
     )
     if not result.ok:
         raise Refused(result.reason, 400)
@@ -86,6 +91,7 @@ def replace(hub: Hub, conn: sqlite3.Connection, actor: Actor, old_id: str, body:
     result = verify_replacement(
         body["profile"], body.get("owner_signature"), body.get("agent_signature"),
         hub.clock(), SqlNonceStore(conn), _known_ids(hub, conn), _known_skills(hub),
+        _known_permissions(hub),
     )
     if not result.ok:
         raise Refused(result.reason, 400)
@@ -99,7 +105,8 @@ def replace(hub: Hub, conn: sqlite3.Connection, actor: Actor, old_id: str, body:
     _insert(hub, conn, body, old["registered_ms"])
     new_id = profile["agent_id"]
     update(conn, "agents", "agent_id", new_id, paused_by=old["paused_by"],
-           quarantined=old["quarantined"], quarantine_from=old["quarantine_from"])
+           quarantined=old["quarantined"], quarantine_from=old["quarantine_from"],
+           probation_issued=old["probation_issued"])
     sessions.close_all(conn, old_id)
     update(conn, "agents", "agent_id", old_id, replaced_by=new_id,
            revoked_by=old["revoked_by"] or "owner")

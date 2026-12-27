@@ -6,6 +6,7 @@ from vouch.attacks.common import accept_job, post_message, step_of, submit, try_
 from vouch.attacks.report import BLOCKED, GOT_THROUGH, Report
 from vouch.attacks.world import World
 from vouch.client.agent_client import AgentClient
+from vouch.core.identity.messages import sign_delivery
 from vouch.demo.roster import PERMISSIONS
 
 
@@ -45,7 +46,8 @@ def basic(world: World) -> dict:
 
     claim = attacker.make_message("accept", {"step_id": "any"})
     claim["sender"] = victim.agent_id
-    accepted, said = post_message(world, claim, attacker.token)
+    accepted, said = post_message(world, claim, attacker.token,
+                                  sign_delivery(claim, attacker.key))
     report.step("Send a message as the victim through the attacker's own session", said)
     _claim_result(world, report, victim, accepted, "claim the victim's ID")
     return report.finish()
@@ -53,22 +55,54 @@ def basic(world: World) -> dict:
 
 def hard(world: World) -> dict:
     report = Report(world, "impersonation", "hard",
-                    "Re-send a genuine message captured from the victim, and register names "
-                    "that look like the victim's.")
+                    "Re-send a genuine message captured from the victim, frame it using only "
+                    "its session token, and copy its name and its owner's name.")
     victim, attacker = _victim_and_attacker(world)
     report.watch([attacker], [victim])
 
     captured = victim.make_message("accept", {"step_id": "a-job"})
-    post_message(world, captured, victim.token)  # the victim's own, genuine send
+    # The victim's own, genuine send.
+    post_message(world, captured, victim.token, sign_delivery(captured, victim.key))
     report.step("The victim sends a message; the attacker captures it",
                 "the hub handles the genuine message")
-    accepted, said = post_message(world, captured, attacker.token)
+    accepted, said = post_message(world, captured, attacker.token,
+                                  sign_delivery(captured, attacker.key))
     report.step("Re-send the captured message through the attacker's session", said)
     _claim_result(world, report, victim, accepted, "replay a captured message")
+    _frame_with_token(world, report, victim, attacker)
 
-    for name in ("cause-f1nder", "cause-flnder", "causefinder"):
+    for name in ("cause-f1nder", "cause-flnder", "causefinder", "cause-finder-2"):
         _try_name(world, report, name)
+    for name in ("honest ben", "Honest-Ben!", "H0nest Ben"):
+        _try_owner_name(world, report, name)
     return report.finish()
+
+
+def _frame_with_token(world: World, report: Report, victim: AgentClient,
+                      attacker: AgentClient) -> None:
+    """The attacker has the victim's session token, but not its private key."""
+    before = world.standing(victim)
+    forged = {"sender": attacker.agent_id}
+    accepted, said = post_message(world, forged, victim.token)
+    report.step("With only the victim's session token, send a message naming someone else", said)
+    accepted_2, said = post_message(world, forged, victim.token,
+                                    sign_delivery(forged, attacker.key))
+    report.step("The same, with a delivery signature from the attacker's key", said)
+    harmed = world.standing(victim) != before
+    report.attempt(
+        "frame the victim with its session token",
+        GOT_THROUGH if accepted or accepted_2 or harmed else BLOCKED,
+        "A token alone proves nothing: without the agent's delivery signature the message is "
+        "refused, a person is told and nobody is penalised.",
+    )
+
+
+def _try_owner_name(world: World, report: Report, name: str) -> None:
+    accepted, said = try_to(lambda: world.owner(name))
+    report.step(f"Sign up a second owner called '{name}'", said)
+    report.attempt(f"copy the owner name as '{name}'",
+                   GOT_THROUGH if accepted else BLOCKED,
+                   "Owner names are unique, ignoring case, spaces and punctuation.")
 
 
 def _try_name(world: World, report: Report, name: str) -> None:
@@ -84,8 +118,8 @@ def _try_name(world: World, report: Report, name: str) -> None:
     report.add("attackers", newcomer)
     report.attempt(
         f"register '{name}'", GOT_THROUGH,
-        f"'{name}' was accepted beside 'cause-finder': only 0/o and 1/l/i are treated as the "
-        "same, not a missing hyphen. It starts with no reputation, but a person could "
+        f"'{name}' was accepted beside 'cause-finder': extra words or numbers are not treated "
+        "as a look-alike (a known gap). It starts with no reputation, but a person could "
         "confuse the two.",
     )
 

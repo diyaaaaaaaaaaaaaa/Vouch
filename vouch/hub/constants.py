@@ -17,4 +17,7 @@ LEAD_MS = 300_000  # for the lead to plan or to write the report
 OWNER_LOGIN_MS = 12 * 60 * 60 * 1000
 
 TIMER_SECONDS = 1.0
-MAX_TEXT = 4000  # reasons and reports
+MAX_TEXT = 4000  # the final report
+MAX_REASON = 300  # a choice, a decline or a review
+MAX_LOGGED_PATH = 200
+MAX_BODY_BYTES = 64 * 1024

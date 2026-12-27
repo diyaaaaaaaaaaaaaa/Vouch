@@ -7,7 +7,8 @@ import sqlite3
 from dataclasses import dataclass
 
 from vouch.core.identity.keys import is_signed_by
-from vouch.core.identity.messages import is_fresh
+from vouch.core.identity.messages import MAX_FIELD_LENGTH, is_fresh
+from vouch.core.identity.usernames import validate_owner_name
 from vouch.hub import constants
 from vouch.hub.db import SqlNonceStore
 from vouch.hub.state import Hub, Refused
@@ -61,6 +62,8 @@ def owner_sign_in(hub: Hub, conn: sqlite3.Connection, body: dict, create: bool) 
     owner_id, name = request["owner_id"], request["name"]
     if not all(isinstance(value, str) for value in (owner_id, name, request["nonce"])):
         raise Refused("owner_id, name and nonce must be text", 400)
+    if len(owner_id) > MAX_FIELD_LENGTH or len(request["nonce"]) > MAX_FIELD_LENGTH:
+        raise Refused("owner_id or nonce is too long", 400)
     if not isinstance(signature, str) or not is_signed_by(
         LOGIN_PURPOSE, request, signature, owner_id
     ):
@@ -74,9 +77,13 @@ def owner_sign_in(hub: Hub, conn: sqlite3.Connection, body: dict, create: bool) 
     if not known:
         if not create:
             raise Refused("unknown owner", 401)
+        names = [row["name"] for row in conn.execute("SELECT name FROM owners")]
+        check = validate_owner_name(name, names)
+        if not check.ok:
+            raise Refused(check.reason, 400)
         conn.execute(
             "INSERT INTO owners (owner_id, name, is_test, created_ms) VALUES (?, ?, 1, ?)",
-            (owner_id, name[:64], hub.clock()),
+            (owner_id, name, hub.clock()),
         )
         hub.log(conn, owner_id, "test_owner_created", "clearly labelled test owner")
     token = secrets.token_urlsafe(32)

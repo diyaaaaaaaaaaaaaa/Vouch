@@ -9,7 +9,12 @@ import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from vouch.core.identity.keys import agent_id_from_public_key, is_signed_by
-from vouch.core.identity.messages import NonceStore, sign_message, verify_message
+from vouch.core.identity.messages import (
+    NonceStore,
+    sign_delivery,
+    sign_message,
+    verify_message,
+)
 from vouch.core.result import Result
 
 PERMIT_PURPOSE = "vouch-permit"
@@ -88,9 +93,14 @@ class AgentClient:
         }
         return sign_message(fields, self.key)
 
+    def delivery_headers(self, message: dict) -> dict[str, str]:
+        """The session token, and proof that this agent is the one sending."""
+        return {**self._auth(), "X-Vouch-Delivery": sign_delivery(message, self.key)}
+
     def send(self, kind: str, body: dict, task_id: str = "") -> dict:
         message = self.make_message(kind, body, task_id)
-        return read_reply(self.http.post("/messages", json=message, headers=self._auth()))
+        headers = self.delivery_headers(message)
+        return read_reply(self.http.post("/messages", json=message, headers=headers))
 
     def discover(self, task_id: str, skill: str) -> list[dict]:
         params = {"task_id": task_id, "skill": skill}

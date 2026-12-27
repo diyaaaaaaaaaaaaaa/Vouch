@@ -4,7 +4,7 @@ import secrets
 import sqlite3
 
 from vouch.core.identity.messages import verify_message
-from vouch.hub import constants, controls, steps, store
+from vouch.hub import constants, controls, steps, store, tasks
 from vouch.hub.auth import hash_token
 from vouch.hub.db import SqlNonceStore, update
 from vouch.hub.state import Hub, Refused, Reply
@@ -41,7 +41,16 @@ def open_session(hub: Hub, conn: sqlite3.Connection, message: dict) -> Reply:
         (hash_token(token), sender, hub.clock()),
     )
     hub.log(conn, sender, "session_open", "signed session opened")
+    _issue_first_probation(hub, conn, agent)
     return Reply(200, {"token": token})
+
+
+def _issue_first_probation(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
+    """A newly registered agent gets its probation without waiting for the operator."""
+    if agent["probation_issued"] or controls.why_blocked(conn, agent):
+        return  # if blocked now, the next session tries again
+    tasks.issue_probation(hub, conn, agent["agent_id"])
+    update(conn, "agents", "agent_id", agent["agent_id"], probation_issued=1)
 
 
 def _pause_for_second_session(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row) -> None:
