@@ -1,5 +1,6 @@
 """Where programs on this computer keep their keys and find the hub."""
 
+import time
 from pathlib import Path
 
 import httpx
@@ -37,3 +38,14 @@ def operator_post(
     token = token or (data_dir / "operator.token").read_text(encoding="utf-8").strip()
     headers = {"Authorization": f"Bearer {token}"}
     return read_reply(http.post(path, json=body, headers=headers))
+
+
+def wait_for_agent_client(
+    data_dir: Path, http: httpx.Client, name: str, pause: float = 1.0
+) -> AgentClient:
+    """For long-running agents: a hub that is not up yet is waited for."""
+    while True:
+        try:
+            return agent_client(data_dir, http, name)
+        except httpx.TransportError:
+            time.sleep(pause)

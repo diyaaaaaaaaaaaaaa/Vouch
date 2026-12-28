@@ -148,8 +148,11 @@ def wait_for(done, processes: dict[str, subprocess.Popen]) -> int:
         for process in processes.values():
             if process.poll() is not None:
                 return process.returncode or 1
-        if done():
-            return 0
+        try:
+            if done():
+                return 0
+        except httpx.TransportError:
+            pass  # a hub run separately is restarting
         time.sleep(0.5)
     return -1
 

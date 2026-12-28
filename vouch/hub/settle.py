@@ -25,7 +25,9 @@ def record(
         issuer = histories.get(store.current_id(conn, step["hired_by"]))
 
     before = score_for_skill(worker, step["skill"], reviews, histories)
-    job = record_job(worker, step["step_id"], step["skill"], task["case_id"], outcome, issuer)
+    proven = step["hirer_proven"]
+    job = record_job(worker, step["step_id"], step["skill"], task["case_id"], outcome, issuer,
+                     None if proven is None else bool(proven))
     conn.execute(
         "INSERT INTO jobs (job_id, agent_id, skill, case_id, outcome, counted)"
         " VALUES (?, ?, ?, ?, ?, ?)",

@@ -35,7 +35,7 @@ FIX = {"db_pool_size": 50}
 
 @pytest.mark.parametrize("items, expected", [
     (GOOD_EVIDENCE, PASSED),
-    ([cite("L06", "All   5 database  connections busy")], PASSED),
+    ([cite("L06", "All   5 database  connections busy")], BAD),
     ([cite("L06", "Payment provider caused the failures")], INVENTED),
     ([cite("L99", "Payment provider caused the failures")], INVENTED),
     ([cite("L06", "Payment provider responded slowly")], WRONG),
@@ -173,4 +173,4 @@ def test_probation_incidents_accept_the_right_fix(case_id, fix):
 
 
 def test_a_wrong_cause_reason_says_what_is_still_broken():
-    assert check_cause(CHECKOUT, "log_level").reason.endswith("68.75% errors")
+    assert "does not stop the errors" in check_cause(CHECKOUT, "log_level").reason

@@ -32,6 +32,13 @@ def _already_tried(conn: sqlite3.Connection, task_id: str, skill: str) -> set[st
     return {store.current_id(conn, row["agent_id"]) for row in rows}
 
 
+def _lead_of(conn: sqlite3.Connection, task_id: str) -> str | None:
+    task = store.get_task(conn, task_id)
+    if not task or not task["lead_id"]:
+        return None
+    return store.current_id(conn, task["lead_id"])
+
+
 def _is_eligible(hub: Hub, agent: sqlite3.Row, history: History, skill: str) -> bool:
     profile = store.profile_of(agent)
     needed = set(hub.task_type["skills"][skill].allowed_actions)
@@ -55,9 +62,12 @@ def rank(
     histories = store.load_histories(conn)
     reviews = store.load_reviews(conn)
     tried = _already_tried(conn, task_id, skill)
+    lead = None if skill == hub.lead_skill else _lead_of(conn, task_id)
     candidates = []
     for agent in store.current_agents(conn):
         history = histories[agent["agent_id"]]
+        if agent["agent_id"] == lead:  # it would be judging, and reviewing, itself
+            continue
         if agent["agent_id"] in tried or agent["owner_id"] in (excluded_owners or set()):
             continue
         if not _is_eligible(hub, agent, history, skill):

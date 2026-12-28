@@ -294,6 +294,16 @@ def test_lead_cannot_hire_far_below_the_top_or_hire_one_owner_twice(seeded):
     with pytest.raises(HubRefused, match="below the top"):
         lead.send("plan", {"task_id": task_id, "choices": choices})
 
+    # A top-ranked verifier that shares the worker's owner is not eligible either.
+    seeded.add_agent("bens-verifier", VERIFY, "Test owner Ben")
+    seeded.probation("bens-verifier")
+    choices[0]["agent_id"] = seeded.agents[FINDER].agent_id
+    choices[1]["agent_id"] = seeded.agents["bens-verifier"].agent_id
+    with pytest.raises(HubRefused, match="not eligible for fix-verification"):
+        lead.send("plan", {"task_id": task_id, "choices": choices})
+    choices[1]["agent_id"] = seeded.agents[KEEPER].agent_id
+    lead.send("plan", {"task_id": task_id, "choices": choices})
+
 
 def test_a_close_second_may_be_chosen_and_is_marked(seeded):
     task_id = seeded.new_task()

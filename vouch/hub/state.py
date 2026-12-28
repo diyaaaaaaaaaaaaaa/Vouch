@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from vouch.core.identity.keys import agent_id_from_public_key, sign
 from vouch.core.identity.messages import sign_message
 from vouch.hub.config import Settings
-from vouch.hub.db import Database, write_log
+from vouch.hub.db import Database, write_log, write_log_once
 from vouch.task_types import TASK_TYPES
 
 PERMIT_PURPOSE = "vouch-permit"
@@ -76,6 +76,17 @@ class Hub:
         details: dict[str, Any] | None = None,
     ) -> None:
         write_log(conn, self.clock(), actor, action, reason, details)
+
+    def log_once(
+        self,
+        conn: sqlite3.Connection,
+        actor: str,
+        action: str,
+        reason: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        """For things anyone can repeat as often as they like."""
+        write_log_once(conn, self.clock(), actor, action, reason, details)
 
     def signed_order(self, recipient: str, kind: str, task_id: str, body: dict) -> dict:
         fields = {

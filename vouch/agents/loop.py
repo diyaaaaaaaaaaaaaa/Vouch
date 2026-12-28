@@ -3,6 +3,8 @@
 import time
 from collections.abc import Callable
 
+import httpx
+
 from vouch.agents import prompts, roles
 from vouch.agents.brain import AiLimit, MissingRecording
 from vouch.agents.heartbeat import Heartbeat
@@ -214,10 +216,18 @@ class Agent:
 
 def run_forever(agent: Agent, pause: float = 1.0) -> None:
     """Ends only when the AI cannot answer; the caller reports why."""
+    said = ""  # the same trouble is printed once, not every second
     while True:
         try:
             if not agent.step():
                 agent.sleep(pause)
+            said = ""
+            continue
         except HubRefused as refused:
-            print(f"{agent.name}: refused by the hub: {refused.reason}", flush=True)
-            agent.sleep(pause)
+            trouble = f"refused by the hub: {refused.reason}"
+        except httpx.TransportError:
+            trouble = "the hub is not answering; waiting for it"
+        if trouble != said:
+            said = trouble
+            print(f"{agent.name}: {trouble}", flush=True)
+        agent.sleep(pause)

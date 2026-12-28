@@ -101,7 +101,7 @@ def test_repeated_alerts_become_one_with_a_count(world):
                         headers={"Authorization": f"Bearer {client.token}"})
     stolen = [a for a in alerts(world) if "may be stolen" in a["text"]]
     assert [(a["count"], a["at_ms"]) for a in stolen] == [(3, world.clock.now)]
-    assert len(world.http.get("/log").json()["entries"]) == entries + 3
+    assert len(world.http.get("/log").json()["entries"]) == entries + 1
 
 
 def test_an_older_database_is_upgraded_without_losing_anything(tmp_path):

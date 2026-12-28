@@ -20,7 +20,8 @@ from vouch.run import OWN_GROUP, Network, freeze, prepare_probation, unfreeze
 
 PROTECTED = ROOT / "data"  # holds real runs; the dashboard only ever copies it
 HOMES = ROOT / "dashboard-data"
-PACE_SECONDS = "1.5"  # slow enough to watch a replay or scripted task happen
+PACE_SECONDS = "1.5"  # slow enough to watch a replay happen
+SCRIPTED_PACE_SECONDS = "3"  # slow enough to pause an agent in the middle of a task
 
 
 def free_port(preferred: int) -> int:
@@ -59,7 +60,7 @@ def use(folder: Path, demo: bool, view: bool = False) -> Settings:
 
 def agent_command(mode: str, name: str) -> list[str]:
     if mode == "scripted":
-        return [sys.executable, "-m", "vouch.demo", "serve", name, "--pace", PACE_SECONDS]
+        return [sys.executable, "-m", "vouch.demo", "serve", name, "--pace", SCRIPTED_PACE_SECONDS]
     return [sys.executable, "-m", "vouch.agents", name, "--mode", mode]
 
 

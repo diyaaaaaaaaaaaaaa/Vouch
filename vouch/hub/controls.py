@@ -52,8 +52,8 @@ def alert(
 ) -> None:
     """owner_id None means only the operator sees it.
 
-    A repeat becomes a count, so a stolen token cannot bury other alerts.
-    The log still records every occurrence.
+    A repeat becomes a count, so junk or a stolen token cannot bury other alerts or
+    flood the log.
     """
     repeat = conn.execute(
         "UPDATE alerts SET count = count + 1, at_ms = ? "
@@ -65,7 +65,7 @@ def alert(
             "INSERT INTO alerts (owner_id, agent_id, text, at_ms) VALUES (?, ?, ?, ?)",
             (owner_id, agent_id, text, hub.clock()),
         )
-    hub.log(conn, "hub", "alert", text, {"agent_id": agent_id})
+    hub.log_once(conn, "hub", "alert", text, {"agent_id": agent_id})
 
 
 def set_flags(hub: Hub, conn: sqlite3.Connection, agent_id: str, **values: object) -> None:

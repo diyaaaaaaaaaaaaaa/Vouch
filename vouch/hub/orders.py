@@ -63,6 +63,7 @@ def _lead_order(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row) -> dict:
         for step in store.steps_of(conn, task_id)
         if step["check_outcome"] and step["hired_by"]
         and store.current_id(conn, step["hired_by"]) == task["lead_id"]  # only its hirer reviews
+        and store.current_id(conn, step["agent_id"]) != task["lead_id"]  # and never itself
     ]
     body = common | {"findings": findings, "jobs": jobs}
     return hub.signed_order(task["lead_id"], "report_needed", task_id, body)

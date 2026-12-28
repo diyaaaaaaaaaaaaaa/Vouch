@@ -8,6 +8,7 @@ from vouch.incidents.contracts import SKILL_RULES
 from vouch.incidents.limits import (
     MAX_EVIDENCE_ITEMS,
     MAX_FIX_SETTINGS,
+    MAX_QUOTE_LENGTH,
     MAX_TIMELINE_ITEMS,
     MIN_QUOTE_LENGTH,
 )
@@ -50,7 +51,7 @@ def _check_citation(incident: dict[str, Any], item: Any) -> CheckResult:
     line_id, quote = item["line_id"], item["quote"]
     if not isinstance(line_id, str) or not isinstance(quote, str):
         return _bad_format("line_id and quote must be text")
-    quote = _collapse_spaces(quote)
+    exact, quote = quote, _collapse_spaces(quote)
     if len(quote) < MIN_QUOTE_LENGTH:
         return _bad_format(f"a quote is shorter than {MIN_QUOTE_LENGTH} characters")
 
@@ -58,11 +59,16 @@ def _check_citation(incident: dict[str, Any], item: Any) -> CheckResult:
     # Reasons never repeat an unchecked line_id: it is the agent's own text.
     if not any(quote in message for message in lines.values()):
         return CheckResult(CheckOutcome.INVENTED_EVIDENCE, "a quote is in no log line")
+    # After the invented test, so padding cannot hide a made-up quote behind a retry.
+    if exact != quote:
+        return _bad_format("a quote has repeated or extra spaces")
+    if len(exact) > MAX_QUOTE_LENGTH:
+        return _bad_format(f"a quote is longer than {MAX_QUOTE_LENGTH} characters")
     if line_id not in lines:
         return _bad_format("a line_id does not exist in the logs")
     if quote not in lines[line_id]:
-        return _wrong(f"quote is real but not from line {line_id}")
-    return _passed(f"quote found on {line_id}")
+        return _wrong("a quote is real but not from the line it names")
+    return _passed("the quote is in its line")
 
 
 def check_evidence(incident: dict[str, Any], items: Any) -> CheckResult:
@@ -104,9 +110,9 @@ def check_cause(incident: dict[str, Any], setting: Any) -> CheckResult:
     if setting not in previous:
         return _bad_format("cause_setting is not one of the deployment changes")
     restored = {**current_settings(incident), setting: previous[setting]}
-    rate = error_rate(incident, restored)
-    if rate > 0:
-        return _wrong(f"restoring '{setting}' still leaves {rate:.2f}% errors")
+    if error_rate(incident, restored) > 0:
+        return _wrong("restoring the blamed setting does not stop the errors")
+    # Named only when right: then it is the incident's own setting name.
     return _passed(f"restoring '{setting}' stops the errors")
 
 
@@ -122,12 +128,11 @@ def check_fix(incident: dict[str, Any], fix: Any) -> CheckResult:
     allowed = incident["allowed_settings"]
     for name, value in fix.items():
         if name not in allowed:  # traffic is load, not a setting, so it lands here
-            return _wrong(f"'{name}' may not be changed")
+            return _wrong("the fix changes a setting that may not be changed")
         if not _is_safe_value(allowed[name], value):
-            return _wrong(f"'{value}' is not a safe value for '{name}'")
-    rate = error_rate(incident, {**current_settings(incident), **fix})
-    if rate > 0:
-        return _wrong(f"the fix still leaves {rate:.2f}% errors")
+            return _wrong("the fix uses a value that is not safe")
+    if error_rate(incident, {**current_settings(incident), **fix}) > 0:
+        return _wrong("the fix still leaves errors")
     return _passed("the fix stops the errors")
 
 

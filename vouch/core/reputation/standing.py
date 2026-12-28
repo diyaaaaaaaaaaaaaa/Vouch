@@ -77,8 +77,17 @@ def on_probation(history: History, skill: str) -> bool:
     return counted_passes(history, skill) < constants.PROBATION_PASSES
 
 
-def pass_counts(issuer: History | None, worker: History, skill: str, case_id: str) -> bool:
-    """issuer is None when the hub gave the job."""
+def pass_counts(
+    issuer: History | None,
+    worker: History,
+    skill: str,
+    case_id: str,
+    issuer_was_proven: bool | None = None,
+) -> bool:
+    """issuer is None when the hub gave the job.
+
+    issuer_was_proven is its standing when it hired; None means judge it as it is now.
+    """
     already_counted = any(
         job.counted
         and job.outcome is JobOutcome.PASSED
@@ -89,7 +98,8 @@ def pass_counts(issuer: History | None, worker: History, skill: str, case_id: st
         return False
     if issuer is None:
         return True
-    return issuer.owner_id != worker.owner_id and is_proven(issuer)
+    proven = is_proven(issuer) if issuer_was_proven is None else issuer_was_proven
+    return issuer.owner_id != worker.owner_id and proven
 
 
 def record_job(
@@ -99,12 +109,15 @@ def record_job(
     case_id: str,
     outcome: JobOutcome,
     issuer: History | None = None,
+    issuer_was_proven: bool | None = None,
 ) -> Job:
     """The only way to add a job, so "counted" is never chosen by the caller."""
     if any(job.job_id == job_id for job in worker.jobs):
         raise ValueError(f"job {job_id} is already recorded")
     # Failures always count, whoever gave the job.
-    counted = outcome is not JobOutcome.PASSED or pass_counts(issuer, worker, skill, case_id)
+    counted = outcome is not JobOutcome.PASSED or pass_counts(
+        issuer, worker, skill, case_id, issuer_was_proven
+    )
     job = Job(job_id, skill, case_id, outcome, counted)
     worker.jobs.append(job)
     if should_quarantine(worker):

@@ -11,7 +11,12 @@ import time
 
 import httpx
 from vouch.client.agent_client import HubRefused
-from vouch.client.local import agent_client, load_key, operator_post
+from vouch.client.local import (
+    agent_client,
+    load_key,
+    operator_post,
+    wait_for_agent_client,
+)
 from vouch.client.owner import OwnerClient
 from vouch.demo.roster import PERMISSIONS, ROSTER
 from vouch.demo.scripted import handle, work_once
@@ -62,18 +67,25 @@ def worker(settings: Settings, http: httpx.Client, name: str, task_id: str) -> N
     while time.monotonic() < deadline:
         try:
             work_once(client)
+            if http.get(f"/tasks/{task_id}").json()["state"] in FINISHED:
+                break
         except HubRefused as refused:
             print(f"  {name}: refused by the hub: {refused.reason}")
-        if http.get(f"/tasks/{task_id}").json()["state"] in FINISHED:
-            break
+        except httpx.TransportError:
+            pass  # the hub is restarting: wait for it
         time.sleep(0.2)
     client.close()
+
+
+def _is_watched(http: httpx.Client, order: dict) -> bool:
+    """A person watches real tasks; probation runs at full speed so the start is quick."""
+    return not http.get(f"/tasks/{order['task_id']}").json().get("probation")
 
 
 def serve(settings: Settings, http: httpx.Client, name: str, pace: float) -> None:
     """One scripted agent that stays running for the dashboard, slow enough to watch."""
     try:
-        client = agent_client(settings.data_dir, http, name)
+        client = wait_for_agent_client(settings.data_dir, http, name)
     except HubRefused as refused:
         print(f"  {name}: the hub will not let it in: {refused.reason}")
         return
@@ -82,14 +94,15 @@ def serve(settings: Settings, http: httpx.Client, name: str, pace: float) -> Non
         try:
             for order in client.orders():
                 if order["type"] != "halt":
-                    time.sleep(pace)
+                    if _is_watched(http, order):
+                        time.sleep(pace)
                     handle(client, order)
         except HubRefused as refused:
             if refused.reason != said:  # a revoked agent is refused on every ask
                 said = refused.reason
                 print(f"  {name}: refused by the hub: {said}", flush=True)
         except httpx.TransportError:
-            return  # the hub has stopped
+            pass  # the hub is restarting: wait for it
         time.sleep(0.5)
 
 

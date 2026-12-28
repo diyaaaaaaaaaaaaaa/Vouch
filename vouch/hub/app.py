@@ -60,7 +60,7 @@ def create_app(hub: Hub) -> FastAPI:
                 path = request.url.path[:constants.MAX_LOGGED_PATH]
                 details = {"method": request.method, "path": path}
                 reason = error.reason[:constants.MAX_REASON]
-                hub.log(conn, "hub", "refused_request", reason, details)
+                hub.log_once(conn, "hub", "refused_request", reason, details)
         return JSONResponse({"reason": error.reason}, status_code=error.status)
 
     def run(work: Callable) -> Any:
@@ -102,9 +102,11 @@ def create_app(hub: Hub) -> FastAPI:
         return JSONResponse(reply.body, status_code=reply.status)
 
     @app.delete("/sessions")
-    def close_session(authorization: str = Header("")) -> dict:
-        run(lambda c: sessions.close_session(c, _token(authorization)))
-        return {}
+    def close_session(
+        body: dict | None = Body(None), authorization: str = Header("")
+    ) -> JSONResponse:
+        reply = run(lambda c: sessions.close_session(hub, c, _token(authorization), body))
+        return JSONResponse(reply.body, status_code=reply.status)
 
     @app.get("/inbox")
     def inbox(authorization: str = Header("")) -> dict:

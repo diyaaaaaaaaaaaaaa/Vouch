@@ -10,6 +10,8 @@ from typing import Any
 
 from vouch.core.activity_log import FIRST_PREV_HASH, make_entry
 
+REPEAT_WINDOW_MS = 60_000
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS owners (
     owner_id TEXT PRIMARY KEY, name TEXT, is_test INTEGER,
@@ -44,13 +46,15 @@ CREATE TABLE IF NOT EXISTS steps (
     state TEXT, attempt INTEGER DEFAULT 1, extended INTEGER DEFAULT 0,
     revision INTEGER DEFAULT 0, contract TEXT,
     permit TEXT, output TEXT, deadline_ms INTEGER, check_outcome TEXT, check_reason TEXT,
-    heard_ms INTEGER, mode TEXT);
+    heard_ms INTEGER, mode TEXT, hirer_proven INTEGER, earlier TEXT);
 CREATE TABLE IF NOT EXISTS discovery_runs (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, skill TEXT, at_ms INTEGER,
     candidates TEXT, chosen_id TEXT, reason TEXT, top_choice INTEGER);
 CREATE TABLE IF NOT EXISTS alerts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, owner_id TEXT, agent_id TEXT, text TEXT,
     at_ms INTEGER, count INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS log_repeats (
+    entry TEXT PRIMARY KEY, since_ms INTEGER, count INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS activity_log (idx INTEGER PRIMARY KEY, entry TEXT);
 """
@@ -61,6 +65,8 @@ ADDED_COLUMNS = (
     ("alerts", "count", "INTEGER DEFAULT 1"),
     ("tasks", "note", "TEXT"),
     ("tasks", "reused", "TEXT"),
+    ("steps", "hirer_proven", "INTEGER"),
+    ("steps", "earlier", "TEXT"),
 )
 
 
@@ -138,6 +144,39 @@ def write_log(
     prev_hash = json.loads(row["entry"])["hash"] if row else FIRST_PREV_HASH
     entry = make_entry(index, prev_hash, actor, action, reason, details or {}, now_ms)
     conn.execute("INSERT INTO activity_log VALUES (?, ?)", (index, json.dumps(entry)))
+
+
+def write_log_once(
+    conn: sqlite3.Connection,
+    now_ms: int,
+    actor: str,
+    action: str,
+    reason: str,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """The first of a kind is logged at once; the same again within a minute is only counted,
+    so junk cannot flood the log.
+    """
+    entry = json.dumps([actor, action, reason, details or {}], sort_keys=True)
+    row = conn.execute("SELECT * FROM log_repeats WHERE entry = ?", (entry,)).fetchone()
+    if row and now_ms - row["since_ms"] < REPEAT_WINDOW_MS:
+        conn.execute("UPDATE log_repeats SET count = count + 1 WHERE entry = ?", (entry,))
+        return
+    flush_repeats(conn, now_ms)
+    write_log(conn, now_ms, actor, action, reason, details)
+    conn.execute("INSERT OR REPLACE INTO log_repeats VALUES (?, ?, 0)", (entry, now_ms))
+
+
+def flush_repeats(conn: sqlite3.Connection, now_ms: int) -> None:
+    """A finished minute's repeats become one new entry with their number."""
+    rows = conn.execute(
+        "SELECT * FROM log_repeats WHERE since_ms <= ?", (now_ms - REPEAT_WINDOW_MS,)
+    ).fetchall()
+    for row in rows:
+        if row["count"]:
+            actor, action, reason, details = json.loads(row["entry"])
+            write_log(conn, now_ms, actor, action, reason, details | {"repeats": row["count"]})
+        conn.execute("DELETE FROM log_repeats WHERE entry = ?", (row["entry"],))
 
 
 def read_log(conn: sqlite3.Connection) -> list[dict[str, Any]]:

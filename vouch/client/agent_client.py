@@ -1,6 +1,7 @@
 """An agent's side: signs what it sends and trusts only what the hub signed."""
 
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from vouch.core.identity.messages import (
 from vouch.core.result import Result
 
 PERMIT_PURPOSE = "vouch-permit"
+NO_SESSION = "no open session"
 
 
 class HubRefused(Exception):
@@ -57,6 +59,9 @@ class AgentClient:
         self.token = ""
         self._seen = NonceStore()
         self.refused_orders: list[str] = []
+        # The heartbeat thread and the main one must not both sign in again.
+        self._signing_in = threading.Lock()
+        self.locked_out = False  # a revoked key never comes back
 
     def connect(self) -> None:
         """Reuse the saved session, so a quick restart is not a second session."""
@@ -73,9 +78,27 @@ class AgentClient:
             self.token_file.write_text(self.token, encoding="utf-8")
 
     def close(self) -> None:
-        self.http.delete("/sessions", headers=self._auth())
+        message = self.make_message("session_close", {})
+        self.http.request("DELETE", "/sessions", json=message, headers=self._auth())
         if self.token_file:
             self.token_file.unlink(missing_ok=True)
+
+    def _signed_in(self, request: Callable[[], httpx.Response]) -> httpx.Response:
+        """If the hub no longer has our session, open a new signed one and try again."""
+        used = self.token
+        response = request()
+        if response.status_code != 401 or response.json().get("reason") != NO_SESSION:
+            return response
+        with self._signing_in:
+            if self.locked_out:
+                return response
+            if self.token == used:  # otherwise another thread has already signed in
+                try:
+                    self.open_session()
+                except HubRefused as refused:
+                    self.locked_out = refused.status == 403
+                    raise
+        return request()
 
     def _auth(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"}
@@ -99,17 +122,22 @@ class AgentClient:
 
     def send(self, kind: str, body: dict, task_id: str = "") -> dict:
         message = self.make_message(kind, body, task_id)
-        headers = self.delivery_headers(message)
-        return read_reply(self.http.post("/messages", json=message, headers=headers))
+        def post() -> httpx.Response:
+            headers = self.delivery_headers(message)
+            return self.http.post("/messages", json=message, headers=headers)
+
+        return read_reply(self._signed_in(post))
 
     def discover(self, task_id: str, skill: str) -> list[dict]:
         params = {"task_id": task_id, "skill": skill}
-        response = self.http.get("/discovery", params=params, headers=self._auth())
+        response = self._signed_in(
+            lambda: self.http.get("/discovery", params=params, headers=self._auth())
+        )
         return read_reply(response)["candidates"]
 
     def orders(self) -> list[dict]:
         """Only orders that pass every check are returned."""
-        response = self.http.get("/inbox", headers=self._auth())
+        response = self._signed_in(lambda: self.http.get("/inbox", headers=self._auth()))
         accepted = []
         for order in read_reply(response)["orders"]:
             check = self.check_order(order)

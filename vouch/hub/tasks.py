@@ -71,11 +71,7 @@ def plan(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, body: dict) -> 
         raise Refused(f"the plan must hire exactly, in this order: {needed}", 400)
 
     # The worker and the verifier must belong to different owners.
-    owners: dict[str, str] = {}
-    for skill in hub.task_type["skill_order"][1:]:
-        existing = steps.live_step(conn, task["task_id"], skill)
-        if existing:
-            owners[skill] = store.get_agent(conn, existing["agent_id"])["owner_id"]
+    owners = steps.hired_owners(hub, conn, task["task_id"])
 
     for choice in choices:
         skill = choice["skill"]

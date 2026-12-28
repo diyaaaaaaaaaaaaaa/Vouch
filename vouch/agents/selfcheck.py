@@ -7,6 +7,7 @@ Each function returns "" when fine, or the problem.
 from vouch.incidents.limits import (
     MAX_EVIDENCE_ITEMS,
     MAX_FIX_SETTINGS,
+    MAX_QUOTE_LENGTH,
     MAX_TIMELINE_ITEMS,
     MIN_QUOTE_LENGTH,
 )
@@ -19,8 +20,10 @@ def _citations(items: object, logs: list[dict], limit: int) -> str:
     for item in items:
         if not isinstance(item, dict):
             return "each item needs a line_id and a quote"
-        quote = " ".join(str(item.get("quote", "")).split())
-        if len(quote) < MIN_QUOTE_LENGTH or quote not in lines.get(str(item.get("line_id")), ""):
+        given = str(item.get("quote", ""))
+        quote = " ".join(given.split())
+        fits = MIN_QUOTE_LENGTH <= len(quote) <= MAX_QUOTE_LENGTH and given == quote
+        if not fits or quote not in lines.get(str(item.get("line_id")), ""):
             return f"each quote must be copied exactly from its line, {MIN_QUOTE_LENGTH}+ long"
     return ""
 

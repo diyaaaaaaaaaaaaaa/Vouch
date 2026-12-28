@@ -65,8 +65,29 @@ def close_all(conn: sqlite3.Connection, agent_id: str) -> None:
     conn.execute("UPDATE sessions SET closed = 1 WHERE agent_id = ?", (agent_id,))
 
 
-def close_session(conn: sqlite3.Connection, token: str) -> None:
+def close_session(
+    hub: Hub, conn: sqlite3.Connection, token: str, message: dict | None
+) -> Reply:
+    """A token alone must not end a session: a stolen one could silence a working agent."""
+    row = conn.execute(
+        "SELECT agent_id FROM sessions WHERE token_hash = ? AND closed = 0", (hash_token(token),)
+    ).fetchone()
+    if not row:
+        raise Refused("no open session", 401)
+    agent = store.get_agent(conn, row["agent_id"])
+    signed = (
+        isinstance(message, dict)
+        and verify_message(message, row["agent_id"], hub.clock(), SqlNonceStore(conn)).ok
+        and message["type"] == "session_close"
+        and message["recipient"] == hub.hub_id
+    )
+    if not signed:
+        reason = "closing a session needs a signature from the agent's own key"
+        controls.alert(hub, conn, f"refused to close a session: {reason}",
+                       agent_id=agent["agent_id"], owner_id=agent["owner_id"])
+        return Reply(401, {"reason": reason})
     conn.execute("UPDATE sessions SET closed = 1 WHERE token_hash = ?", (hash_token(token),))
+    return Reply()
 
 
 def agent_for_token(hub: Hub, conn: sqlite3.Connection, token: str) -> sqlite3.Row:

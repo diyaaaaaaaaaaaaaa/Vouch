@@ -5,9 +5,9 @@ import sqlite3
 from dataclasses import asdict
 
 from vouch.core.contracts import CheckOutcome, CheckResult, TaskContract, validate_contract
-from vouch.core.reputation.standing import JobOutcome, final_outcome
+from vouch.core.reputation.standing import JobOutcome, final_outcome, is_proven
 from vouch.hub import constants, controls, discovery, settle, store
-from vouch.hub.db import update
+from vouch.hub.db import flush_repeats, update
 from vouch.hub.state import Hub, Refused, Reply, new_id
 
 OPEN_STATES = ("waiting", "offered", "working", "submitted")
@@ -22,6 +22,13 @@ def live_step(conn: sqlite3.Connection, task_id: str, skill: str) -> sqlite3.Row
     return None
 
 
+def _proven_now(conn: sqlite3.Connection, hirer_id: str | None) -> int | None:
+    """Saved with the job, so pausing the hirer later cannot cancel honest credit."""
+    if not hirer_id:
+        return None
+    return int(is_proven(store.load_histories(conn)[store.current_id(conn, hirer_id)]))
+
+
 def create_step(
     hub: Hub,
     conn: sqlite3.Connection,
@@ -34,9 +41,10 @@ def create_step(
     step_id = new_id("step")
     deadline = hub.clock() + constants.OFFER_MS if state == "offered" else None
     conn.execute(
-        "INSERT INTO steps (step_id, task_id, skill, agent_id, hired_by, state, deadline_ms)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (step_id, task_id, skill, agent_id, hired_by, state, deadline),
+        "INSERT INTO steps (step_id, task_id, skill, agent_id, hired_by, state, deadline_ms,"
+        " hirer_proven) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (step_id, task_id, skill, agent_id, hired_by, state, deadline,
+         _proven_now(conn, hired_by)),
     )
     hub.log(conn, "hub", "offer" if state == "offered" else "hire", f"{skill} job",
             {"task_id": task_id, "step_id": step_id, "agent_id": agent_id})
@@ -190,7 +198,7 @@ def submit(
         return Reply()
 
     update(conn, "steps", "step_id", step["step_id"], state="submitted",
-           output=json.dumps(message))
+           output=json.dumps(message), earlier=None)
     step = store.get_step(conn, step["step_id"])
     task = store.get_task(conn, step["task_id"])
     if result.outcome is CheckOutcome.INVENTED_EVIDENCE:
@@ -237,11 +245,39 @@ def _after_worker(hub: Hub, conn: sqlite3.Connection, task: sqlite3.Row) -> None
         update(conn, "steps", "step_id", verifier["step_id"], state="offered",
                deadline_ms=hub.clock() + constants.OFFER_MS)
     elif verifier["state"] == "submitted":  # the verifier objected; this is the revision
-        if controls.why_blocked(conn, store.get_agent(conn, verifier["agent_id"])):
-            _drop(hub, conn, verifier, "released")
-            return
-        update(conn, "steps", "step_id", verifier["step_id"], attempt=1)
-        start_work(hub, conn, verifier)
+        _ask_for_new_verdict(hub, conn, verifier)
+
+
+def _ask_for_new_verdict(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> None:
+    """Offered, so an offline verifier holds no job. Its first verdict is kept aside."""
+    earlier = json.dumps({"contract": step["contract"], "output": step["output"]})
+    update(conn, "steps", "step_id", step["step_id"], state="offered", attempt=1, extended=0,
+           deadline_ms=hub.clock() + constants.OFFER_MS, earlier=earlier, contract=None,
+           permit=None, output=None)
+    hub.log(conn, "hub", "offer", "the cause was revised: a new verdict is asked for",
+            {"task_id": step["task_id"], "step_id": step["step_id"],
+             "agent_id": step["agent_id"]})
+    if controls.why_blocked(conn, store.get_agent(conn, step["agent_id"])):
+        _drop(hub, conn, store.get_step(conn, step["step_id"]), "released")
+
+
+def _judge_earlier(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row, ended: str) -> None:
+    """No new verdict is coming, so the one already handed in is judged against the claim it
+    was given. Not answering again adds no penalty. The revised cause needs another verifier.
+
+    ended says how the second request finished; "declined" also stops it being asked again.
+    """
+    earlier = json.loads(step["earlier"])
+    update(conn, "steps", "step_id", step["step_id"], contract=earlier["contract"],
+           output=earlier["output"], earlier=None)
+    step = store.get_step(conn, step["step_id"])
+    result = hub.task_type["check"](contract_of(step), output_of(step))
+    released = settle.record(hub, conn, step, JobOutcome(result.outcome.value), result.reason)
+    if result.outcome is CheckOutcome.PASSED:
+        update(conn, "steps", "step_id", step["step_id"], state=ended)
+    move_on(hub, conn, step["task_id"])
+    if released:
+        release_agent_steps(hub, conn, released, True, False, "quarantined")
 
 
 def _after_verifier(
@@ -279,6 +315,9 @@ def failed_delivery(
     outcome = final_outcome(result.outcome if result else None, step["attempt"])
     if outcome is not None and _is_revising(step):
         stand_by_original(hub, conn, step)
+        return
+    if outcome is not None and step["earlier"]:
+        _judge_earlier(hub, conn, step, "declined")
         return
     if outcome is None:
         update(conn, "steps", "step_id", step["step_id"], attempt=step["attempt"] + 1,
@@ -319,6 +358,8 @@ def waiting_on_ai(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, step_i
                    agent_id=agent["agent_id"])
     if _is_revising(step):
         stand_by_original(hub, conn, step)
+    elif step["attempt"] > 1:  # it already failed once, so this counts as not delivered
+        failed_delivery(hub, conn, step, None, "no answer: the AI limit was hit after a failed try")
     else:
         _drop(hub, conn, step, "declined")
 
@@ -340,6 +381,9 @@ def stand_by_original(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> 
 
 def _drop(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row, state: str) -> None:
     """Take a job away with no penalty."""
+    if step["earlier"]:
+        _judge_earlier(hub, conn, step, state)
+        return
     update(conn, "steps", "step_id", step["step_id"], state=state)
     hub.log(conn, "hub", "job_removed", state, {"step_id": step["step_id"]})
     _replace(hub, conn, step)
@@ -360,13 +404,38 @@ def _replace(hub: Hub, conn: sqlite3.Connection, step: sqlite3.Row) -> None:
         verifier = live_step(conn, task["task_id"], hub.verifier_skill)
         if verifier and verifier["state"] in ("offered", "working", "submitted"):
             update(conn, "steps", "step_id", verifier["step_id"], state="waiting",
-                   output=None, contract=None, permit=None, deadline_ms=None)
+                   output=None, contract=None, permit=None, deadline_ms=None, earlier=None)
     move_on(hub, conn, task["task_id"])
 
 
 def needed_skills(hub: Hub, conn: sqlite3.Connection, task_id: str) -> list[str]:
     hired = hub.task_type["skill_order"][1:]
     return [skill for skill in hired if live_step(conn, task_id, skill) is None]
+
+
+def hired_owners(hub: Hub, conn: sqlite3.Connection, task_id: str) -> dict[str, str]:
+    """Who owns the worker and verifier already hired, by skill."""
+    owners = {}
+    for skill in hub.task_type["skill_order"][1:]:
+        step = live_step(conn, task_id, skill)
+        if step:
+            owners[skill] = store.get_agent(conn, step["agent_id"])["owner_id"]
+    return owners
+
+
+def _plan_exists(
+    hub: Hub, conn: sqlite3.Connection, task_id: str, needed: list[str], owners: dict[str, str]
+) -> bool:
+    """Can every needed job go to a choosable agent, with a different owner for each?"""
+    if not needed:
+        return True
+    skill, rest = needed[0], needed[1:]
+    excluded = {owner for other, owner in owners.items() if other != skill}
+    return any(
+        _plan_exists(hub, conn, task_id, rest, owners | {skill: candidate["owner_id"]})
+        for candidate in discovery.rank(hub, conn, skill, task_id, excluded)
+        if candidate["may_choose"]
+    )
 
 
 def needs_person(hub: Hub, conn: sqlite3.Connection, task_id: str, why: str) -> None:
@@ -413,6 +482,10 @@ def move_on(hub: Hub, conn: sqlite3.Connection, task_id: str) -> None:
         if not discovery.rank(hub, conn, skill, task_id):
             needs_person(hub, conn, task_id, f"no eligible agent for {skill}")
             return
+    if needed and not _plan_exists(hub, conn, task_id, needed, hired_owners(hub, conn, task_id)):
+        needs_person(hub, conn, task_id,
+                     "no valid plan: the worker and the verifier would have the same owner")
+        return
     if needed:
         _set_state(hub, conn, task, "planning")
         return
@@ -471,9 +544,10 @@ def move_tasks_to_new_key(hub: Hub, conn: sqlite3.Connection, old_id: str, new_i
         update(conn, "tasks", "task_id", task_id, lead_id=new_id)
         timeline = live_step(conn, task_id, hub.lead_skill)
         if timeline and timeline["state"] in ("offered", "working"):
-            update(conn, "steps", "step_id", timeline["step_id"], agent_id=new_id,
-                   state="offered", contract=None, permit=None,
-                   deadline_ms=hub.clock() + constants.OFFER_MS)
+            # Same state, attempt and deadline: a new key is no fresh start.
+            update(conn, "steps", "step_id", timeline["step_id"], agent_id=new_id)
+            if timeline["state"] == "working":
+                issue_permit(hub, conn, timeline["step_id"], timeline["deadline_ms"])
         move_on(hub, conn, task_id)  # picks someone else if the new key cannot act
 
 
@@ -504,10 +578,13 @@ def release_agent_steps(
             continue
         if penalise and _is_revising(step):
             stand_by_original(hub, conn, step)
-        elif penalise and step["state"] == "working":
+        elif penalise and step["state"] == "working" and not step["earlier"]:
             settle.record(hub, conn, step, JobOutcome.NOT_DELIVERED, why)
             _replace(hub, conn, step)
         else:
+            if include_submitted:  # work of an agent caught cheating is thrown away
+                update(conn, "steps", "step_id", step["step_id"], earlier=None)
+                step = store.get_step(conn, step["step_id"])
             _drop(hub, conn, step, "released")
     # Tasks it leads also need a new lead, even if its own job is finished.
     leading = conn.execute(
@@ -540,7 +617,8 @@ def restart_deadlines(hub: Hub, conn: sqlite3.Connection) -> None:
 
 
 def expire_due(hub: Hub, conn: sqlite3.Connection) -> None:
-    """Called by the background timer. Does nothing while everything is stopped."""
+    """Called by the background timer. No job expires while everything is stopped."""
+    flush_repeats(conn, hub.clock())
     if controls.stop_all_is_on(conn):
         return
     now = hub.clock()
