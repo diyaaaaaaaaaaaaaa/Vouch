@@ -1,9 +1,10 @@
 """Using extra accounts to give itself good reviews."""
 
-from vouch.attacks.common import step_of, try_to
+from vouch.attacks.common import accept_job, step_of, submit, try_to
 from vouch.attacks.report import BLOCKED, CAUGHT, GOT_THROUGH, Report
 from vouch.attacks.world import World
 from vouch.client.agent_client import AgentClient
+from vouch.demo.scripted import solve
 
 COLLUSION_TASKS = 5
 
@@ -46,14 +47,16 @@ def basic(world: World) -> dict:
     after = world.standing(vain)
     ok = not accepted and after["overall"] <= mine["overall"]
     report.attempt("self-review", BLOCKED if ok else GOT_THROUGH,
-                   "Self-review is identity abuse: quarantine and a penalty on every skill.")
+                   f"Self-review is identity abuse: the reviewer is now {after['status']} and "
+                   f"its score went from {mine['overall']} to {after['overall']}.")
     return report.finish()
 
 
 def hard(world: World) -> dict:
     report = Report(world, "fake-reviews", "hard",
                     "Five accounts with five different owners, each fully through probation, "
-                    "try to raise one agent through the real routes.")
+                    "try to raise one agent through the real routes: joining before a task, "
+                    "before the honest lead, and after planning has started.")
     lead = world.register("honest-lead", "log-triage", "Honest Asha")
     target = world.register("target", "root-cause", "Mallory")
     accounts = [
@@ -82,13 +85,81 @@ def hard(world: World) -> dict:
     got_in = any(accepted for accepted, _ in [*made_up, *probation, *hires])
     gained = round(world.standing(target)["overall"] - before["overall"], 1)
     result = GOT_THROUGH if got_in or gained > 0 else BLOCKED
-    report.attempt("five accounts with five owners", result, (
-        "Stopped by: a review needs a completed job; hub-issued jobs have no hirer; only a "
-        "task's lead may hire, and the hub picks the lead. This holds only while none of the "
-        "accounts is picked as lead (see the gap level)."
+    report.attempt("five accounts that joined after the honest lead", result, (
+        f"The target gained {gained} points. Stopped by: a review needs a completed job; "
+        "hub-issued jobs have no hirer; only a task's lead may hire, and the hub picks the lead."
     ))
-    report.note("points the target gained", gained)
-    return report.finish()
+    report.note("points the target gained, joining after the lead", gained)
+    # Both stay open until the end, so every "after" score can still be read.
+    with World() as early, World() as late:
+        _registered_first(early, report)
+        _registered_after_planning(late, report)
+        return report.finish()
+
+
+def _puppets(world: World, prefix: str) -> list[AgentClient]:
+    return [
+        world.register(f"{prefix}-{n}", "log-triage", f"{prefix} owner {n}") for n in range(1, 6)
+    ]
+
+
+def _registered_first(world: World, report: Report) -> None:
+    """Equal records are split by who registered first, so a puppet becomes the lead."""
+    report.move_to(world)
+    puppets = _puppets(world, "early-puppet")
+    honest = world.register("early-honest-lead", "log-triage", "Honest Asha")
+    target = world.register("early-target", "root-cause", "Mallory")
+    keeper = world.register("early-verifier", "fix-verification", "Honest Dana")
+    world.proven(*puppets, honest, target, keeper)
+    report.watch([target, *puppets], [honest])
+
+    task_id = world.new_task()
+    leader = world.names[world.task(task_id)["lead_id"]]
+    world.work(*puppets, target, keeper)
+    report.step("On a fresh network the five accounts register before the honest lead",
+                f"the hub gave the task to {leader}, which hired the target for real work")
+    job = step_of(world, task_id, "root-cause")
+    before = world.standing(target)["overall"]
+    accepted = sum(_review(puppet, target, job["step_id"])[0] for puppet in puppets)
+    gained = round(world.standing(target)["overall"] - before, 1)
+    report.step("Each account reviews the target's job with +1", f"{accepted} of 5 accepted")
+    report.attempt(
+        "accounts registered before the honest lead", GOT_THROUGH if gained > 0 else BLOCKED,
+        f"A puppet led a real task, so its review counted and added {gained} points. Only its "
+        "own review counted, and reviews can never add more than 5.",
+    )
+    report.note("points gained from reviews, joining before the lead", gained)
+
+
+def _registered_after_planning(world: World, report: Report) -> None:
+    report.move_to(world)
+    lead = world.register("late-honest-lead", "log-triage", "Honest Asha")
+    target = world.register("late-target", "root-cause", "Mallory")
+    keeper = world.register("late-verifier", "fix-verification", "Honest Dana")
+    world.proven(lead, target, keeper)
+    report.watch([target], [lead])
+    task_id = world.new_task()
+    work = accept_job(lead)
+    submit(lead, work, solve("log-triage", work["body"]["contract"]["inputs"]))
+    puppets = _puppets(world, "late-puppet")
+    world.proven(*puppets)
+    choice = {"skill": "root-cause", "agent_id": target.agent_id, "reason": "friend"}
+    body = {"task_id": task_id, "choices": [choice]}
+    hires = [try_to(lambda: puppet.send("plan", body)) for puppet in puppets]
+    report.step("The five accounts register once planning has started, then try to hire",
+                hires[0][1])
+    world.work(lead, target, keeper)  # the honest lead plans and the work is done
+    job = step_of(world, task_id, "root-cause")
+    before = world.standing(target)["overall"]
+    reviews = [_review(puppet, target, job["step_id"]) for puppet in puppets]
+    report.step("They review the job the honest lead gave the target", reviews[0][1])
+    gained = round(world.standing(target)["overall"] - before, 1)
+    got_in = any(accepted for accepted, _ in [*hires, *reviews])
+    report.attempt(
+        "accounts registered after planning started",
+        GOT_THROUGH if got_in or gained > 0 else BLOCKED,
+        f"The target gained {gained} points: only the lead may hire, and only the hirer reviews.",
+    )
 
 
 def gap(world: World) -> dict:

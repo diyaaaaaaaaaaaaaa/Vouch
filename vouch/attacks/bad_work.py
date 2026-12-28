@@ -65,10 +65,13 @@ def hard(world: World) -> dict:
                 f"task is waiting for: {task['state']}")
 
     caught = first["state"] == "failed" and task["state"] == "approval"
+    before = report.data["attackers"]["turncoat"]["before"]["overall"]
+    after = world.standing(turncoat)["overall"]
     report.attempt(
         "confident wrong cause", CAUGHT if caught else GOT_THROUGH,
         "The work was accepted for checking and cost the verifier a second look, then the "
-        "simulation showed the cause was wrong: points lost and another agent finished."
+        f"simulation showed the cause was wrong: the attacker's score went from {before} to "
+        f"{after} ({round(before - after, 1)} points lost) and another agent finished."
         if caught else "The wrong cause was not rejected.",
     )
     _frame_with_the_run_mode(world, report, lead, rival, keeper)

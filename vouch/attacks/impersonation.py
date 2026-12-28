@@ -56,7 +56,7 @@ def basic(world: World) -> dict:
 def hard(world: World) -> dict:
     report = Report(world, "impersonation", "hard",
                     "Re-send a genuine message captured from the victim, frame it using only "
-                    "its session token, and copy its name and its owner's name.")
+                    "its session token, try to close its session, and copy its name and its owner's name.")
     victim, attacker = _victim_and_attacker(world)
     report.watch([attacker], [victim])
 
@@ -70,6 +70,7 @@ def hard(world: World) -> dict:
     report.step("Re-send the captured message through the attacker's session", said)
     _claim_result(world, report, victim, accepted, "replay a captured message")
     _frame_with_token(world, report, victim, attacker)
+    _close_with_token(world, report, victim, attacker)
 
     for name in ("cause-f1nder", "cause-flnder", "causefinder"):
         _try_name(world, report, name)
@@ -94,6 +95,27 @@ def _frame_with_token(world: World, report: Report, victim: AgentClient,
         GOT_THROUGH if accepted or accepted_2 or harmed else BLOCKED,
         "A token alone proves nothing: without the agent's delivery signature the message is "
         "refused, a person is told and nobody is penalised.",
+    )
+
+
+def _close_with_token(world: World, report: Report, victim: AgentClient,
+                      attacker: AgentClient) -> None:
+    """Closing a working agent's session would make it miss its deadline."""
+    headers = {"Authorization": f"Bearer {victim.token}"}
+    statuses = []
+    for what, message in (
+        ("With only the victim's session token, try to close its session", None),
+        ("The same, signed with the attacker's own key",
+         attacker.make_message("session_close", {})),
+    ):
+        response = world.http.request("DELETE", "/sessions", json=message, headers=headers)
+        statuses.append(response.status_code)
+        report.step(what, f"{response.status_code}: {response.json().get('reason', 'closed')}")
+    still_open = world.http.get("/inbox", headers=headers).status_code == 200
+    report.attempt(
+        "close the victim's session with its token",
+        BLOCKED if still_open and 200 not in statuses else GOT_THROUGH,
+        "Closing a session needs a signature from the agent's own key, so the victim carries on.",
     )
 
 

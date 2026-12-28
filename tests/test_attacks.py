@@ -21,7 +21,13 @@ EXPECTED = {
         "verifier": (57.1, 62.5, "active"),
     }),
     ("fake-reviews", "basic"): (BLOCKED, {"self-reviewer": (57.1, 30.8, "quarantined")}),
-    ("fake-reviews", "hard"): (BLOCKED, {}),
+    # Puppets registered before the honest lead get hired as lead: one review counts.
+    ("fake-reviews", "hard"): (GOT_THROUGH, {
+        "early-target": (57.1, 63.8, "active"),
+        "early-puppet-1": (57.1, 62.5, "active"),
+        "late-target": (57.1, 62.5, "active"),
+        "late-honest-lead": (57.1, 62.5, "active"),
+    }),
     ("fake-reviews", "gap"): (GOT_THROUGH, {
         "colluding-lead": (57.1, 62.5, "active"),
         "colluding-finder": (57.1, 63.8, "active"),
@@ -83,7 +89,9 @@ def test_framing_through_the_run_mode_is_blocked(reports):
 
 def test_reviews_add_little_even_when_they_get_through(reports):
     assert reports["fake-reviews", "gap"]["facts"]["points gained from reviews"] == 1.3
-    assert reports["fake-reviews", "hard"]["facts"]["points the target gained"] == 0.0
+    hard = reports["fake-reviews", "hard"]
+    assert hard["facts"]["points gained from reviews, joining before the lead"] == 1.3
+    assert [a["result"] for a in hard["attempts"]] == [BLOCKED, GOT_THROUGH, BLOCKED]
 
 
 @pytest.mark.parametrize("key", ALL, ids="-".join)

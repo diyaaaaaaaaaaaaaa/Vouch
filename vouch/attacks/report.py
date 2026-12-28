@@ -29,7 +29,7 @@ class Report:
             "attackers": {},
             "honest": {},
         }
-        self._watched: list[tuple[str, AgentClient]] = []
+        self._watched: list[tuple[str, AgentClient, World]] = []
         self._log_seen = 0
 
     def watch(self, attackers: list[AgentClient], honest: list[AgentClient]) -> None:
@@ -39,9 +39,14 @@ class Report:
                 self.add(group, client)
         self._log_seen = len(self.world.log())
 
+    def move_to(self, world: World) -> None:
+        """A later part of the same attack may need a network set up differently."""
+        self.world = world
+        self._log_seen = 0
+
     def add(self, group: str, client: AgentClient) -> None:
         self.data[group][self.world.name(client)] = {"before": self.world.standing(client)}
-        self._watched.append((group, client))
+        self._watched.append((group, client, self.world))
 
     def step(self, what: str, response: str) -> None:
         """What was done, how the network answered, and the log entries it caused."""
@@ -62,8 +67,8 @@ class Report:
         self.data.setdefault("facts", {})[name] = value
 
     def finish(self) -> dict:
-        for group, client in self._watched:
-            self.data[group][self.world.name(client)]["after"] = self.world.standing(client)
+        for group, client, world in self._watched:
+            self.data[group][world.name(client)]["after"] = world.standing(client)
         # The worst attempt decides, so one success is never hidden by other failures.
         worst = max((a["result"] for a in self.data["attempts"]), key=SEVERITY.index)
         self.data["result"] = worst
