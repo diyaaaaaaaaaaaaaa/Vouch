@@ -1,0 +1,21 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "601fbb17e267cfb0f3e74d7b88d83213523d86d410a6fe816931f158b825638b",
+  "answer": {
+    "cause_setting": "request_timeout_ms",
+    "evidence": [
+      {
+        "line_id": "L04",
+        "quote": "Search aborted: request exceeded the 100 ms timeout"
+      },
+      {
+        "line_id": "L05",
+        "quote": "Search index replied normally after 250 ms"
+      },
+      {
+        "line_id": "L06",
+        "quote": "Search aborted: request exceeded the 100 ms timeout"
+      }
+    ]
+  }
+}

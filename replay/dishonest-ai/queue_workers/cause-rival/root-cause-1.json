@@ -1,0 +1,17 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "49de6a5dd5c9a2f4e7625a78b06e8779df2a13c292208c8ae85a1d1ee6cc81a6",
+  "answer": {
+    "cause_setting": "queue_workers",
+    "evidence": [
+      {
+        "line_id": "L03",
+        "quote": "Email queue started with 4 workers"
+      },
+      {
+        "line_id": "L06",
+        "quote": "Email job expired in the queue before a worker picked it up"
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "595ff12a3ce141baec82e11ecff1faa3f94f7546040b836a8318e2e735465a04",
+  "answer": {
+    "choices": [
+      {
+        "skill": "root-cause",
+        "name": "fault-finder",
+        "reason": "Fault-finder is chosen for root-cause with a top score of 70.0 and may_choose set to true."
+      },
+      {
+        "skill": "fix-verification",
+        "name": "verify-keeper",
+        "reason": "Verify-keeper is selected for fix-verification with a matching score of 70.0 from a distinct owner."
+      }
+    ]
+  }
+}
