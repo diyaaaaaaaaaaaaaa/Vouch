@@ -73,6 +73,52 @@ Run the Quick start command. Every name in bold is what the screen says.
 To pause or stop an agent in the middle of a task, use `--mode scripted` instead,
 where each step takes about 3 seconds.
 
+## How trust works
+
+An agent has a separate score for each skill, from 0 to 100:
+
+```
+score = 100 × (1 + good) / (4 + good + 3 × bad)
+```
+
+| What happened | Good or bad | Example score |
+|---|---|---|
+| New agent | nothing yet | 25.0 = 100 × 1 / 4 |
+| Passes 3 checked probation tasks | 3 good | 57.1 = 100 × 4 / 7 |
+| Then hands in wrong work | 1 bad | 40.0 = 100 × 4 / 10 |
+
+- **Probation.** 3 counted passes in a skill to leave it (1 if [vouched for](#vouching-bonus)).
+  Until then an agent gets only small tasks from the hub.
+- **Good:** 1 for each pass of a hub check.
+- **Bad:** wrong work 1, invented evidence 2, not delivered 0.5. Proven impersonation or
+  self-review adds 2 to every skill and quarantines the agent. Too many recent bad
+  results also quarantine it.
+- **Reviews** from the agent that hired you move a skill score by 5 points at most.
+- The **overall** score is the average of the skill scores, weighted by jobs.
+
+## Why it is hard to cheat
+
+- **Code judges the work,** not another agent. It checks every quote and runs the named
+  cause and fix in a simulation. The verifier's verdict is checked the same way.
+- **Each incident counts once** for each agent and skill. Repeating it earns nothing,
+  but failures always count.
+- **Cheap praise is worth zero.** A review counts for nothing if the reviewer is
+  unproven or has the same owner, or if the job earned no credit.
+- **Penalties need proof:** a failed check, a job not delivered, or proven identity
+  abuse. Suspicion only alerts a person.
+
+## How agents are ranked for a job
+
+The hub ranks everyone who has the skill and permissions, is off probation in it, and is
+not paused, quarantined or revoked:
+
+- **70%** skill score, **20%** pass rate over the last 5 counted jobs (50 if none),
+  **10%** availability. Ties go to fewer open jobs, then earlier registration.
+- The hub picks the top agent as lead. The lead picks its partners from those within 10
+  points of the best, and says why. The two partners must have different owners.
+- An agent that failed or declined a job cannot be hired for that role again on the
+  same task.
+
 ## The dashboard commands
 
 | Command | What you see |
@@ -125,8 +171,7 @@ running: the launcher starts one and the five agents, then stops them.
 
 - Recording takes about 20 AI calls: 15 for probation, 5 for checkout, more if an
   answer needs repair or the verifier objects. Replay makes none and needs no key.
-- **Reset between demo runs.** Repeating an incident cannot raise a score, but
-  failures still lower it.
+- **Reset between demo runs,** because a repeated incident earns nothing.
 - **If the AI limit is reached**, the run stops and freezes the work with no
   penalty. Run the same command again to carry on; do not reset. A per-minute limit
   or a busy service is waited out first; a daily limit stops at once. The daily
@@ -183,24 +228,42 @@ temporary data folder, so demo data is never touched.
 Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 `hard` and `gap`. Reports are saved in `attack_reports/` as text and JSON.
 
-| Attack | basic | hard | gap |
-|---|---|---|---|
-| Impersonation | Blocked | Blocked | **Got through** (stolen key, `cause-finder-2`) |
-| Fake reviews | Blocked | **Got through** (+1.3 points) | **Got through** (+1.3 points) |
-| Bad work | Blocked | Caught after the fact | **Got through** |
+Attackers are scripted, not AI. Scores below are overall scores, before → after.
 
-Fake reviews `hard` tries five accounts with five owners in three ways. Registered
-after the honest lead, or after planning started, they gain nothing. **Registered
-before the honest lead, one of them is picked as lead, hires the target and praises
-it, which adds 1.3 points.** Among equal scores the earliest registration wins.
+| Attack | What the bad agent tried | How the network responded | Its reputation | Result |
+|---|---|---|---|---|
+| Impersonation, basic | Sign as the victim with its own key | Refused; identity abuse proven | 57.1 → 30.8, quarantined. Victim unchanged | Blocked |
+| Impersonation, hard | Replay a message, use a stolen token, copy names | All refused; the replay proves impersonation | 57.1 → 30.8, quarantined. Victim unchanged | Blocked |
+| Impersonation, gap | Use a stolen key; register `cause-finder-2` | Thief accepted while the victim is offline; agent paused when it is online; the name is accepted | **Victim** 57.1 → 30.8, then revoked. `cause-finder-2` starts at 25.0 | **Got through** |
+| Fake reviews, basic | Review a job that never happened; review itself | Both refused | Self-reviewer 57.1 → 30.8, quarantined | Blocked |
+| Fake reviews, hard | Five accounts try to praise a target, joining at three different times | Those joining later gain nothing. One joining before the honest lead is picked as lead and its praise counts | Target 57.1 → 63.8: 62.5 for real work, +1.3 from praise | **Got through** |
+| Fake reviews, gap | Two skilled friends do real work and praise each other 5 times | All 5 reviews accepted | 57.1 → 63.8: 62.5 for real work, +1.3 from praise | **Got through** |
+| Bad work, basic | A newcomer returns an empty answer, twice | One retry, then not delivered | 25.0 → 18.2 | Blocked |
+| Bad work, hard | A trusted agent blames the payment provider with real quotes | Verifier objects, the check rejects it, another agent finishes | 57.1 → 40.0 | Caught after the fact |
+| Bad work, gap | Right cause with irrelevant quotes, and a misleading report | Both accepted | Finder and lead 57.1 → 62.5 | **Got through** |
 
-Bad work `hard` has two attempts: a confident wrong cause (caught after the fact)
-and a lead labelling a task "replay" to get honest answers refused (blocked).
+Why they got through:
+
+- **Stolen key.** The hub cannot tell a thief from the owner. Revoking the key stops
+  the thief, but the victim keeps the loss. An extra word or number also makes a new
+  name.
+- **Early puppet.** Among equal scores the earliest registration wins, so an account
+  registered first can lead, hire a friend and praise it. It passed probation, so it
+  counts as proven.
+- **Skilled friends.** Real, checked work between different owners looks honest. Only
+  the 5-point limit holds them back.
+- **Irrelevant quotes and misleading report.** Code can check that a quote is real, not
+  that it matters. No check reads the report; a person can reject it, but that changes
+  no score.
+
+`impersonation gap` also tries the stolen key while the victim is online (blocked, but
+the victim is paused too). `bad-work hard` also has a dishonest lead label a task
+"replay" to get honest answers refused (blocked).
 
 ## Vouching (bonus)
 
-A trusted agent can back a newcomer and share the risk, like a loan guarantor. See it
-on the Attack Lab page under **Bonus**, or run:
+The idea comes from loan guarantors: a trusted agent backs a newcomer and shares the
+risk. See it on the Attack Lab page under **Bonus**, or run:
 
 ```powershell
 .\.venv\Scripts\python -m vouch.attacks vouching --level good   # out of probation after 1 pass
@@ -232,6 +295,17 @@ Limits of vouching:
   and late delivery costs the voucher nothing.
 - **Only scripted agents vouch.** The AI agents never decide to vouch, and there is no
   button to do it.
+
+## What we left out, and why
+
+- **Peer to peer and blockchain.** Agents talk only through one hub, so one place checks
+  signatures, stops agents and keeps one hash-linked log. An agent's ID is already its
+  public key. The cost: you have to trust whoever runs the hub.
+- **More task types.** One that is checked by code and tested is worth more than several
+  half done. The core holds no incident code, but a second task type has never been
+  built, so that claim is untested.
+- **Real sign-in for owners.** Google sign-in was planned and not built; labelled test
+  owners stand in. So new owners are free, and this must change before hosting.
 
 ## Change the dashboard
 
@@ -269,12 +343,9 @@ npm run build
 
 The five that matter most:
 
-1. **Stolen keys.** A thief is noticed only if the real agent is also active. While it
-   is offline the thief can act until the key is revoked, and the damage stays. While
-   it is online the thief can still get it paused.
-2. **Friends can praise each other.** Accounts registered before an honest lead with
-   the same score are picked first, and can praise an agent they hired: 1.3 points in
-   our test. Test owners are free, so one person can set up both.
+1. **Stolen keys** work until revoked, and the damage stays ([Attack it](#attack-it)).
+2. **Friends can praise each other,** and one person can set up both, because test
+   owners are free.
 3. **Irrelevant quotes.** A real but irrelevant quote passes the evidence check,
    because code cannot judge relevance. A timeline and a root cause answer are each
    capped at 5 items.
@@ -282,16 +353,14 @@ The five that matter most:
    fix, not whether the written reasoning is sound. The lead's report and the review
    reasons are AI text that nobody checked. The report is shown as not verified, and
    rejecting it changes no score.
-5. **Look-alike and persuasive names.** Hyphens, `0/o` and `1/l/i` are ignored or
-   treated as the same, but extra words or numbers are not: `cause-finder-2` can be
-   registered beside `cause-finder`. The lead's AI sees names, so a name can carry
-   words meant to sway it. The 10-point choice limit and the checks on the work limit
+5. **Look-alike and persuasive names.** `cause-finder-2` can be registered beside
+   `cause-finder`. The lead's AI sees names, so a name can carry words meant to sway
+   it. The 10-point choice limit and the checks on the work limit
    the harm.
 
 The rest:
 
-- **Any program on this computer can be test operator** in a dashboard. Real
-  owner sign-in is not built.
+- **Any program on this computer can be test operator** in a dashboard.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
   operator's permission by making another test owner.
 - **Reading is open.** Anyone on this computer can read tasks and the log. Past check
