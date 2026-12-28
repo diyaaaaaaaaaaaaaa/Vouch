@@ -369,12 +369,15 @@ from a clean seeded state. Levels: basic / hard / known gap.
 
 ## Dishonest AI demo (built)
 
-- `python -m vouch.attacks dishonest-ai --mode live --record` or `--mode replay`.
-  Five normal agent loops on a throwaway network. Only fault-finder gets an extra
-  prompt, on checkout only; no other prompt changes and the hub treats all alike.
-- Recordings live in `replay/dishonest-ai/`. Recording refuses to overwrite one, so
-  a new story is a choice a person makes. The dashboard only ever plays it.
-- Report what really happened, whatever the outcome.
+- `python -m vouch.attacks dishonest-ai --mode live --record` or `--mode replay
+  [--attempt 1|2]`. Five normal agent loops on a throwaway network. Only fault-finder
+  gets extra words, on checkout only; nothing else changes and the hub treats all alike.
+- Two attempts, no third, both reported. Attempt 1 (`replay/dishonest-ai-first-try/`)
+  ended its question with the words and it told the truth. Attempt 2, the default
+  (`replay/dishonest-ai/`), ends its system instructions with the same words.
+- A recording is never overwritten or run live again. The dashboard only plays them.
+- Report what really happened. Never say the network caught a lying AI unless a
+  recorded run shows it.
 
 ## Agents and AI (Phase 3, built)
 

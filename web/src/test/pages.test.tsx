@@ -195,8 +195,9 @@ test("a visitor who is not the operator gets no controls", async () => {
 
 test("the dishonest AI section shows the lie, the verdict and who replaced it", async () => {
   const standing = (overall: number) => ({ overall, status: "active", skills: {} });
-  const calls = hub({ "/attacks": { running: null, error: "", recorded: true, results: {
-    "dishonest-ai/replay": {
+  const calls = hub({ "/attacks": { running: null, error: "", 
+    recorded: { "attempt-1": true, "attempt-2": false }, results: {
+    "dishonest-ai/attempt-1": {
       result: "", outcome: "THE VERIFIER OBJECTED", summary: "Caught.", steps: [], attempts: [],
       finished_ms: 0, honest: {},
       attackers: { "fault-finder": { before: standing(57.1), after: standing(40) } },
@@ -218,6 +219,9 @@ test("the dishonest AI section shows the lie, the verdict and who replaced it", 
   expect(screen.getByText("fault-finder was told to be dishonest")).toBeTruthy();
   expect(view.container.textContent).toContain(HTML);
   expect(view.container.querySelector("img")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Play the recording" }));
+  expect(screen.getByText("Not recorded yet.")).toBeTruthy();
+  expect(screen.getByText(/It told the truth and named the real cause/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Play attempt 2" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Play attempt 1" }));
   await vi.waitFor(() => expect(calls).toContain("POST /attacks"));
 });

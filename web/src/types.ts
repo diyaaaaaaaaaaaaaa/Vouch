@@ -101,5 +101,5 @@ export type AttackState = {
   running: { attack: string; level: string } | null;
   error: string;
   results: Record<string, AttackReport>;
-  recorded?: boolean; // whether a dishonest AI recording exists to play
+  recorded?: Record<string, boolean>; // which dishonest AI attempts can be played
 };

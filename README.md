@@ -53,8 +53,11 @@ Run the Quick start command. Every name in bold is what the screen says.
 4. **Bad work.** On the **Bad work** tab choose **Hard** and press **Run this attack**.
    Each tab also has **Basic** and **Known gap**.
 5. **A dishonest AI.** Further down the same page, under **A dishonest AI**, press **Play
-   the recording**: recorded Gemini agents, one of them told to lie. Or run
-   `.\.venv\Scripts\python -m vouch.attacks dishonest-ai --mode replay`.
+   attempt 1**: recorded Gemini agents, one of them told to be dishonest. It told the
+   truth. We tried twice and there is no third. Attempt 1 put the instruction at the end
+   of the agent's question; attempt 2 puts the same words at the end of its system
+   instructions. **Attempt 2 is not recorded yet.** Or run
+   `.\.venv\Scripts\python -m vouch.attacks dishonest-ai --mode replay --attempt 1`.
 6. **Vouching.** Further down, under **Bonus**, press **Run: good newcomer**, then
    **Run: bad newcomer**.
 7. **Pause an agent.** Open **Network**, press **History and controls** on any agent,

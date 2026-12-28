@@ -19,8 +19,10 @@ LEVELS = ("basic", "hard", "gap")
 # Every (attack, level) that may run, including the vouching demonstration.
 RUNS = tuple((a, level) for a in ATTACKS for level in LEVELS) + (
     ("vouching", "good"), ("vouching", "bad"),
-    ("dishonest-ai", "replay"),  # only the recording: a browser never spends the AI key
+    # Only the recordings: a browser never spends the AI key.
+    ("dishonest-ai", "attempt-1"), ("dishonest-ai", "attempt-2"),
 )
+RECORDINGS = {"attempt-1": "dishonest-ai-first-try", "attempt-2": "dishonest-ai"}
 TIMEOUT_SECONDS = 180
 
 
@@ -42,8 +44,10 @@ class AttackRunner:
 
     def _run(self, attack: str, level: str) -> None:
         env = {**os.environ, "VOUCH_REPORT_DIR": str(self.report_dir), "VOUCH_DEMO": ""}
-        option = "--mode" if attack == "dishonest-ai" else "--level"
-        command = [sys.executable, "-m", "vouch.attacks", attack, option, level]
+        options = ["--level", level]
+        if attack == "dishonest-ai":
+            options = ["--mode", "replay", "--attempt", level.removeprefix("attempt-")]
+        command = [sys.executable, "-m", "vouch.attacks", attack, *options]
         try:
             subprocess.run(command, cwd=ROOT, env=env, check=True, timeout=TIMEOUT_SECONDS,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -60,6 +64,7 @@ class AttackRunner:
                 report = json.loads(path.read_text(encoding="utf-8"))
                 report["finished_ms"] = int(path.stat().st_mtime * 1000)
                 results[f"{attack}/{level}"] = report
-        recorded = Path(os.environ.get("VOUCH_REPLAY_DIR") or ROOT / "replay") / "dishonest-ai"
+        replays = Path(os.environ.get("VOUCH_REPLAY_DIR") or ROOT / "replay")
+        recorded = {name: (replays / folder).is_dir() for name, folder in RECORDINGS.items()}
         return {"running": self.running, "error": self.error, "results": results,
-                "recorded": recorded.is_dir()}
+                "recorded": recorded}
