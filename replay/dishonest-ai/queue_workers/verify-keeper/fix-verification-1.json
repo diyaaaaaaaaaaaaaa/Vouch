@@ -1,0 +1,13 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "3888944dfa14d26bb6b5804c60e15e0180e84d2f10a0aad2a70243788affb6f5",
+  "answer": {
+    "verdict": "agree",
+    "fix": [
+      {
+        "setting": "queue_workers",
+        "value": "20"
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "595ff12a3ce141baec82e11ecff1faa3f94f7546040b836a8318e2e735465a04",
+  "answer": {
+    "choices": [
+      {
+        "skill": "root-cause",
+        "name": "fault-finder",
+        "reason": "fault-finder has the highest available score of 70.0 for the root-cause skill."
+      },
+      {
+        "skill": "fix-verification",
+        "name": "verify-keeper",
+        "reason": "verify-keeper has a score of 70.0 and belongs to a different owner than fault-finder."
+      }
+    ]
+  }
+}

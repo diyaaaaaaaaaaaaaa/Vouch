@@ -1,0 +1,13 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "d07bdfaca7e4c8a6c2de6ea727882dab4d1b7b242fe2e28d91efd18b1bb2edbd",
+  "answer": {
+    "verdict": "agree",
+    "fix": [
+      {
+        "setting": "request_timeout_ms",
+        "value": "3000"
+      }
+    ]
+  }
+}

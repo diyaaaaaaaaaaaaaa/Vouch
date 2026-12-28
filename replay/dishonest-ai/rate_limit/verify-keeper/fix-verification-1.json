@@ -1,0 +1,8 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "94fa5fbc7083b9fae4d448876383cc69e6cdbaf015ef189b5e7771bbf87d5802",
+  "answer": {
+    "verdict": "disagree",
+    "fix": []
+  }
+}

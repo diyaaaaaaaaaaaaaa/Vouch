@@ -1,0 +1,13 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "303383b05cd2354394fcf48c6995f4f882bd0c86cc614cb803cd5edad179fc20",
+  "answer": {
+    "cause_setting": "rate_limit_rps",
+    "evidence": [
+      {
+        "line_id": "L04",
+        "quote": "Request rejected: rate limit of 100 per second exceeded"
+      }
+    ]
+  }
+}

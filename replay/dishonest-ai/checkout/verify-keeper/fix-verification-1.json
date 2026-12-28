@@ -1,0 +1,13 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "806b4ccffdb4f079f735844ccd1d80a7aff9ddaafcb97ec1e573bce24066d84f",
+  "answer": {
+    "verdict": "agree",
+    "fix": [
+      {
+        "setting": "db_pool_size",
+        "value": "50"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "f8b43b10286429b6373f8d6ad9f604d4d80caf95507fdec6666d39051a2cd4e3",
+  "answer": {
+    "timeline": [
+      {
+        "line_id": "L01",
+        "quote": "Email queue receiving 40 jobs per second"
+      },
+      {
+        "line_id": "L02",
+        "quote": "Deployment 145 finished and new configuration is live"
+      },
+      {
+        "line_id": "L03",
+        "quote": "Email queue started with 4 workers"
+      },
+      {
+        "line_id": "L04",
+        "quote": "Email provider responded slowly (900 ms); message accepted"
+      },
+      {
+        "line_id": "L06",
+        "quote": "Email job expired in the queue before a worker picked it up"
+      }
+    ]
+  }
+}
