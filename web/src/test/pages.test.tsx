@@ -278,11 +278,9 @@ const taskIn = (state: string) => ({
   },
 });
 
-test.each([
-  ["working", "Agents are working. Scroll down to watch ↓"],
-  ["approval", "Your decision is needed. Go to step 6 ↓"],
-])("a task that is %s says so under the steps", async (state, line) => {
-  hub(taskIn(state));
+test("a task that waits for a decision says so under the steps", async () => {
+  const line = "Your decision is needed. Go to step 6 ↓";
+  hub(taskIn("approval"));
   await enterAsOperator();
   open("task");
   expect(await screen.findByText(line)).toBeTruthy();
@@ -298,11 +296,75 @@ test("a scripted report is not called AI", async () => {
   expect(await screen.findByText("Written by a script, not checked")).toBeTruthy();
 });
 
-test("a decided task points to the Attack Lab", async () => {
-  hub(taskIn("approved"));
+test.each(["approved", "rejected"])("a task that was %s finishes with two buttons", async (state) => {
+  hub(taskIn(state));
   open("task");
-  const link = await screen.findByRole("link", { name: "Now try to cheat it." });
-  expect(link.getAttribute("href")).toBe("#/attacks");
+  expect(await screen.findByText("That’s the whole job: found, checked and decided.")).toBeTruthy();
+  const cheat = screen.getByRole("link", { name: "Try to cheat it →" });
+  expect(cheat.getAttribute("href")).toBe("#/attacks");
+  const scores = screen.getByRole("link", { name: "See the agents’ scores" });
+  expect(scores.getAttribute("href")).toBe("#/network");
+});
+
+describe("following a running task", () => {
+  const step = (skill: string, output: object) => ({
+    step_id: skill, skill, agent_id: "a", state: "done", attempt: 1, check_outcome: "passed",
+    check_reason: "fine", signed_output: { body: { output } },
+  });
+  const running = () => {
+    const task = taskIn("reporting");
+    return { ...task, "/tasks/t1": { ...task["/tasks/t1"], report: null, steps: [
+      step("root-cause", { cause_setting: "x", evidence: [] }),
+      step("fix-verification", { verdict: "agree", fix: {} }),
+    ] } };
+  };
+  const there = (number: number) => document.getElementById(`step-${number}`);
+  const start = async () => {
+    hub(running());
+    open("task");
+    await screen.findByText("Following the recording");
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  test("a replay shows one stage at a time, four seconds each", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await start();
+    expect(there(1)).toBeTruthy();
+    expect(there(2)).toBeNull();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(there(2)).toBeTruthy();
+    expect(there(3)).toBeNull();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(there(3)).toBeTruthy();
+    expect(there(4)).toBeNull();
+  });
+
+  test("Show everything reveals all stages and stops following", async () => {
+    await start();
+    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(there(6)).toBeTruthy();
+    expect(screen.queryByText("Following the recording")).toBeNull();
+  });
+
+  test.each([
+    ["scrolls", () => fireEvent.wheel(window)],
+    ["presses an arrow key", () => fireEvent.keyDown(window, { key: "ArrowDown" })],
+    ["clicks a step box", () => fireEvent.click(screen.getByRole("button", { name: /Problem$/ }))],
+  ])("stops when the visitor %s", async (_what, move) => {
+    await start();
+    move();
+    expect(screen.getByRole("button", { name: "Follow again" })).toBeTruthy();
+    expect(there(2)).toBeNull(); // stopping is not the same as showing everything
+  });
+
+  test("a finished task is shown all at once and not followed", async () => {
+    hub(taskIn("approval"));
+    open("task");
+    await screen.findByText("Checked by code");
+    expect(there(2)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show everything|Follow again/ })).toBeNull();
+  });
 });
 
 test("a backed agent's card says who backs it", async () => {

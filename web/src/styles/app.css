@@ -41,10 +41,10 @@ h1, h2, h3 { text-wrap: balance; }
 .inner { background: var(--surface); border: 1px solid var(--line); padding: 16px; min-width: 0; }
 
 /* a 2px black line starts each main section */
-.page > section, .page > .cards, .page > .tabs, .page > .progress, .page > ul.stack, .page > .panel {
+.page > section, .page > .cards, .page > .tabs, .task > section, .task > .progress, .page > ul.stack, .page > .panel {
   border: 0; border-top: 2px solid var(--ink); background: none; padding: 24px 0 0;
 }
-.page > section { padding-bottom: 32px; }
+.page > section, .task > section { padding-bottom: 32px; }
 
 /* buttons */
 .btn {
@@ -144,7 +144,18 @@ th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var
 th { border-bottom-color: var(--ink); font-size: 14px; }
 .scores td:last-child { white-space: nowrap; }
 .scores th, .scores td { overflow-wrap: break-word; } /* never break a short word in two */
-p[role="status"]:empty { position: absolute; } /* still announced, but leaves no gap */
+.row > [role="status"]:empty { position: absolute; } /* still announced, but leaves no gap */
+
+/* one task, and the slim bar that stays under the navbar while the page follows it */
+.task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.task.following { padding-bottom: 70vh; }
+.followbar { position: sticky; z-index: 9; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; padding: 6px 0; background: var(--page); border-bottom: 1px solid var(--ink); font-size: 14px; }
+.followbar ol { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.followbar li { color: var(--ink-muted); border-bottom: 2px solid transparent; }
+.followbar li[aria-current] { color: var(--ink); font-weight: 700; border-bottom-color: var(--blue); }
+.followbar .btn { min-height: 36px; padding: 0 12px; }
+@media (max-width: 720px) { .followbar.arrived { display: none; } } /* nothing left to follow */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* an attack as a plain story, and its closed technical steps */
 .story { display: grid; gap: 4px; margin: 0; }

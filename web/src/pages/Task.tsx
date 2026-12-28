@@ -1,9 +1,10 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import type { PageProps } from "../App";
 import { enterAsOperator, get, post } from "../api";
 import { Bars } from "../components/Bars";
 import { AgentStatus, Empty, Name, NeedControl, Status } from "../components/common";
 import type { Agent, Citation, Entry, LogLine, Step, Story, Task, TaskRow } from "../types";
+import { LAST, navHeight, useFollow } from "../useFollow";
 import { usePoll } from "../usePoll";
 import { askedToWatch, forgetWatch } from "../watch";
 import { MODES, one, OUTCOMES, signed, SKILLS, settingWords } from "../words";
@@ -18,7 +19,7 @@ const STATES: Record<string, string> = {
 const words = (state: string) => STATES[state] ?? state;
 const WORKING = ["triage", "planning", "working", "reporting"];
 
-/* Only when asked: the page never scrolls by itself. */
+/* A visitor's own jump to a section, from a step box or the decision link. */
 function jump(number: number) {
   const section = document.getElementById(`step-${number}`);
   section?.scrollIntoView?.();
@@ -56,8 +57,10 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
   };
   const ready = agents.some((a) => !a.paused_by && a.status === "active"
     && a.skills["log-triage"] && !a.skills["log-triage"].on_probation);
+  const started = useRef(""); // the task this visit started, which is worth following
   const start = () => act(async () => {
     const made = await post<{ task_id: string }>("/tasks", {});
+    started.current = made.task_id;
     setPicked(made.task_id);
   });
   // One press: enter now, and start the first task as soon as an agent can lead it.
@@ -117,7 +120,7 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
           )}
         </div>
         {status?.stop_all && (
-          <p>{operator ? "Everything is stopped. Press Resume all to continue." : "Everything is stopped."}</p>
+          <p className="needs-you">{operator ? "Everything is stopped. Press Resume all to continue." : "Everything is stopped."}</p>
         )}
         {operator && !status?.stop_all && !ready && (
           <p className="muted small">
@@ -141,54 +144,92 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
       )}
       {id && (
         <OneTask key={id} id={id} status={status} agents={agents} operator={operator}
-          refresh={refresh} act={act} start={start} />
+          refresh={refresh} act={act} start={start} startedHere={started.current === id} />
       )}
     </>
   );
 }
 
-function OneTask({ id, status, agents, operator, act, start }: PageProps & {
-  id: string; act: (action: () => Promise<unknown>) => void; start: () => void;
-}) {
-  const { data: task } = usePoll(() => get<Task>(`/tasks/${id}`), `task ${id}`);
-  const { data: story } = usePoll(() => get<Story>(`/tasks/${id}/story`), `story ${id}`);
+type OneTaskProps = PageProps & {
+  id: string; act: (action: () => Promise<unknown>) => void; start: () => void; startedHere: boolean;
+};
+
+function OneTask(props: OneTaskProps) {
+  const { data: task } = usePoll(() => get<Task>(`/tasks/${props.id}`), `task ${props.id}`);
+  const { data: story } = usePoll(() => get<Story>(`/tasks/${props.id}/story`), `story ${props.id}`);
   if (!task || !story) return <p className="muted">Loading the task…</p>;
-  const now = chapterNow(task);
+  return <TaskView {...props} task={task} story={story} />;
+}
+
+/* The step names under the navbar while the page follows along. */
+function FollowBar({ follow, replay }: { follow: ReturnType<typeof useFollow>; replay: boolean }) {
+  return (
+    <div className={follow.at === LAST ? "followbar arrived" : "followbar"} style={{ top: navHeight() }}>
+      <ol aria-label="Following">
+        {CHAPTERS.map((title, index) => (
+          <li key={title} aria-current={index === follow.at ? "step" : undefined}>{title}</li>
+        ))}
+      </ol>
+      <div className="row">
+        {follow.following
+          ? <span className="small">{replay ? "Following the recording" : "Following live"}</span>
+          : <button className="btn" onClick={follow.again}>Follow again</button>}
+        {!follow.everything && <button className="btn" onClick={follow.showAll}>Show everything</button>}
+      </div>
+    </div>
+  );
+}
+
+function TaskView({ status, agents, operator, act, start, startedHere, task, story }: OneTaskProps & {
+  task: Task; story: Story;
+}) {
   const stuck = task.state === "needs_person";
+  const ended = ENDED.includes(task.state);
+  const follow = useFollow(task, startedHere || WORKING.includes(task.state),
+    stuck || !!status?.stop_all);
+  const now = !ended && (follow.following || follow.behind) ? follow.at : chapterNow(task);
+  const showBar = follow.on && !ended && !stuck && !(follow.everything && follow.at === LAST);
+  const shows = (stage: number) => stage <= follow.visible;
 
   return (
-    <>
+    // Room below lets the newest stage rise to the top. It stays when the visitor takes over,
+    // so the page never shrinks under them.
+    <div className={showBar ? "task following" : "task"}>
+      {showBar && <FollowBar follow={follow} replay={task.mode === "replay"} />}
+      <p className="sr-only" aria-live="polite">
+        {follow.on && `Step ${follow.at + 1} of 6: ${CHAPTERS[follow.at]}`}
+      </p>
       <ol className="progress" aria-label="Progress">
         {CHAPTERS.map((title, index) => (
           <li key={title} className={index < now ? "done" : index === now && !stuck ? "now" : ""}>
-            <button onClick={() => jump(index + 1)}>
+            <button onClick={() => { follow.stop(); jump(index + 1); }}>
               <b>{index < now ? "✔" : index + 1}</b>{title}
             </button>
           </li>
         ))}
       </ol>
-      <p role="status">
-        {WORKING.includes(task.state) && !status?.stop_all && "Agents are working. Scroll down to watch ↓"}
-        {task.state === "approval" && operator && (
-          // The address names the page, so the jump must not change it.
-          <a href="#/task" onClick={(e) => { e.preventDefault(); jump(6); }}>
-            Your decision is needed. Go to step 6 ↓
-          </a>
-        )}
-      </p>
       <div className="row">
         <Status tone="info">{MODES[task.mode ?? ""] ?? "mode not recorded"}</Status>
-        <Status tone={stuck ? "bad" : "plain"}>{words(task.state)}</Status>
+        {!follow.behind && <Status tone={stuck ? "bad" : "plain"}>{words(task.state)}</Status>}
+        {/* In the chips' row, so that appearing adds no height and moves nothing. */}
+        <span role="status">
+          {task.state === "approval" && operator && !follow.following && !follow.behind && (
+            // The address names the page, so the jump must not change it.
+            <a href="#/task" onClick={(e) => { e.preventDefault(); jump(6); }}>
+              Your decision is needed. Go to step 6 ↓
+            </a>
+          )}
+        </span>
       </div>
       {task.reused && <div className="banner calm">{task.reused}</div>}
       {stuck && (
-        <div className="banner" role="alert">
+        <div className="banner needs-you" role="alert">
           <p><strong>This task needs a person.</strong> {task.note}</p>
           {!operator && <NeedControl demo={status?.demo} to="carry on" />}
           {operator && (
             <div className="row">
               <button className="btn primary" onClick={start}>Start a new task</button>
-              <button className="btn" onClick={() => act(() => post(`/tasks/${id}/continue`))}>
+              <button className="btn" onClick={() => act(() => post(`/tasks/${task.task_id}/continue`))}>
                 Try this one again
               </button>
             </div>
@@ -196,12 +237,12 @@ function OneTask({ id, status, agents, operator, act, start }: PageProps & {
         </div>
       )}
       <Problem story={story} />
-      <Hiring task={task} agents={agents} />
-      <Challenge task={task} story={story} agents={agents} />
-      <Proof task={task} story={story} agents={agents} />
-      <Trust task={task} story={story} agents={agents} stopped={status?.stop_all} />
-      <Decision task={task} operator={operator} demo={status?.demo} act={act} />
-    </>
+      {shows(1) && <Hiring task={task} agents={agents} />}
+      {shows(2) && <Challenge task={task} story={story} agents={agents} />}
+      {shows(3) && <Proof task={task} story={story} agents={agents} />}
+      {shows(4) && <Trust task={task} story={story} agents={agents} stopped={status?.stop_all} />}
+      {shows(5) && <Decision task={task} operator={operator} demo={status?.demo} act={act} />}
+    </div>
   );
 }
 
@@ -481,7 +522,11 @@ function Decision({ task, operator, demo, act }: {
       {ENDED.includes(task.state) && (
         <>
           <Status tone={task.state === "approved" ? "good" : "bad"}>A person {task.state} this report</Status>
-          <p>Done. <a href="#/attacks">Now try to cheat it.</a></p>
+          <p>That’s the whole job: found, checked and decided.</p>
+          <div className="row">
+            <a className="btn primary big" href="#/attacks">Try to cheat it →</a>
+            <a className="btn big" href="#/network">See the agents’ scores</a>
+          </div>
         </>
       )}
     </Chapter>
