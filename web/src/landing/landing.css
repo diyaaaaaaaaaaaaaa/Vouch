@@ -32,8 +32,9 @@ body:has(.lp) #root > .wrap { padding: 80px 0 0 !important; }
 .lp-nav { position: fixed; inset: 0 0 auto; min-height: 64px; padding: 0 var(--lp-side); display: flex; align-items: center; gap: 16px; z-index: 20; color: var(--lp-card); border-bottom: 1px solid rgba(255, 255, 255, 0.3); }
 .lp-nav.lp-light { background: var(--lp-page); color: var(--lp-ink); border-color: var(--lp-line); }
 .lp-wordmark { font-size: 26px; font-weight: 800; letter-spacing: -0.06em; }
-.lp-wordmark span { color: var(--lp-amber); }
-.lp-light .lp-wordmark span { color: var(--lp-blue); }
+/* white on the blue hero, black once the navbar turns light */
+.lp .lp-nav .lp-wordmark { --logo-left: #fff; --logo-right: #a9bcff; color: #fff; }
+.lp .lp-nav.lp-light .lp-wordmark { --logo-left: #000; --logo-right: #2e5bff; color: #000; }
 .lp-tools { margin-left: auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
 .lp-mode { font-size: 13px; line-height: 16px; font-weight: 600; }
 .lp .lp-stop { min-height: 36px; padding: 0 16px; border: 1px solid currentColor; font-weight: 600; white-space: nowrap; }

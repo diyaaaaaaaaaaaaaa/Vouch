@@ -4,6 +4,7 @@ import type { Agent, Alert, Status as HubStatus } from "../types";
 import { usePoll } from "../usePoll";
 import { MODES } from "../words";
 import { Status } from "./common";
+import { Logo } from "./Logo";
 
 const LINKS = [["network", "Network"], ["task", "Task"], ["attacks", "Attack Lab"], ["log", "Activity log"]];
 
@@ -53,7 +54,7 @@ export function Nav({ page, status, agents, operator, refresh }: {
   return (
     <header className="nav">
       <div className="wrap">
-        <a className="wordmark" href="#/">vouch<span>.</span></a>
+        <a className="wordmark" href="#/"><Logo /></a>
         <nav aria-label="Pages">
           {LINKS.map(([id, label]) => (
             <a key={id} href={`#/${id}`} aria-current={page === id ? "page" : undefined}>{label}</a>

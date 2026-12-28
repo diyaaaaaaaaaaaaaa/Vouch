@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#2e5bff"/>
+  <!-- the symbol, three quarters of the square wide and centred -->
+  <g transform="translate(4.57 4.57) scale(0.857)">
+    <path d="M4 8h20l16 48H22z" fill="#fff"/>
+    <path d="M60 8H40L24 56h18z" fill="#a9bcff"/>
+    <path d="M32 32 24 56h16z" fill="#ffbe4a"/>
+  </g>
+</svg>

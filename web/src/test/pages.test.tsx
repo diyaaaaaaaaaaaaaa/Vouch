@@ -256,6 +256,19 @@ test("a score still loading says so, and then shows the fresh one", async () => 
   expect(screen.queryByText(/Later work/)).toBeNull();
 });
 
+test.each(["", "network"])("the logo on page '%s' is a link named vouch", async (page) => {
+  hub();
+  open(page);
+  const link = await screen.findByRole("link", { name: "vouch" });
+  expect(link.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("a run is called a test, because the log does not say which", async () => {
+  hub({ "/log?after=-1": { entries: [entry(0, "run_attack", { actor: "operator" })] } });
+  open("log");
+  expect(await screen.findByText("Ran a test")).toBeTruthy();
+});
+
 test("the alerts panel closes when the page changes", async () => {
   hub();
   await enterAsOperator();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { post } from "../api";
 import type { PageProps } from "../App";
+import { Logo } from "../components/Logo";
 import { MODES } from "../words";
 
 /* White on the blue hero, dark once the page has scrolled past it.
@@ -25,7 +26,7 @@ export function Navbar({ status, operator, refresh }: Omit<PageProps, "agents">)
   };
   return (
     <header className={light ? "lp-nav lp-light" : "lp-nav"}>
-      <a className="lp-wordmark" href="#/">vouch<span>.</span></a>
+      <a className="lp-wordmark" href="#/"><Logo /></a>
       <div className="lp-tools">
         {status && (
           <span className="lp-mode">
