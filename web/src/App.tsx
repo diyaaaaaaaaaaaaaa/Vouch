@@ -37,7 +37,7 @@ export function App() {
 
   return (
     <>
-      <Nav page={page} {...props} />
+      {page in PAGES && <Nav page={page} {...props} />} {/* the landing page has its own */}
       {status.down && <div className="wrap" style={{ paddingTop: 16 }}><HubDown /></div>}
       <main>
         {Page ? <div className="wrap page"><Page {...props} /></div> : <Landing {...props} />}
