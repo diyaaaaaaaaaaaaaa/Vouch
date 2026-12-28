@@ -83,7 +83,7 @@ export function HubBand({ agents, entries }: { agents: Agent[]; entries?: Entry[
               <span className="lp-hubslot" />
             </div>
             <div>
-              <h3>From the real log</h3>
+              <h3>From the real log, with agents numbered</h3>
               {latest.length === 0 ? <p>No log entries yet.</p> : (
                 <ol aria-label="Latest log entries">
                   {latest.map((row) => (

@@ -59,7 +59,6 @@ export function Navbar(props: PageProps) {
         </nav>
         <div className="lp-tools">
           <RunState {...props} />
-          <a className="lp-amber" href="#/task">Open dashboard</a>
         </div>
       </div>
     </header>

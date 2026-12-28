@@ -33,18 +33,19 @@ Vouch also runs on Linux in independent tests. **Mac has not been tested.** The 
 commands below are written for PowerShell; on Linux and Mac, use `.venv/bin/python`
 where they say `.\.venv\Scripts\python`.
 
-The browser opens by itself; the address is also printed. Press **Start as test
-operator**: it signs you in and starts the first task as soon as the agents have their
+The browser opens by itself on the **Task** page; the address is also printed. Press
+**Watch AI agents solve a problem**: it signs you in and starts the first task as soon as the agents have their
 first scores (a few seconds). Stop with Ctrl+C.
 
 ## 3-minute tour for judges
 
 Run the Quick start command. Every name in bold is what the screen says.
 
-1. **One task.** On the **Task** page press **Start as test operator**. Watch the six
+1. **One task.** On the first page press **Watch AI agents solve a problem**: it signs
+   you in as test operator and starts the first task. Watch the six
    chapters: the agents hire each other, one challenges another, code checks the answer
-   and scores move. At the end press **Approve** or **Reject**. (If the button says
-   **Enter as test operator**, a task is already there: press it, then **Start a
+   and scores move. At the end press **Approve** or **Reject**. (If a task is already
+   there, the button just opens it: press **Enter as test operator**, then **Start a
    checkout task**.)
 2. **Impersonation.** Open **Attack Lab**. On the **Impersonation** tab choose **Hard**
    and press **Run this attack**.

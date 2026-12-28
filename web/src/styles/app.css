@@ -115,6 +115,12 @@ mark { background: var(--amber-hi); color: var(--ink); }
 .cards > article { display: flex; flex-direction: column; }
 .cards > article > .btn { margin-top: auto; }
 
+/* the Network page: all five agents in one row where there is room */
+@media (min-width: 1280px) {
+  .page > .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .page > .cards > .card { padding: 24px 16px 16px; }
+}
+
 /* bars: the chosen one is solid blue, the rest pale, each with its value */
 .bars { display: grid; gap: 8px; }
 .bar { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) 48px; align-items: center; gap: 10px; font-size: 14px; }
@@ -159,7 +165,8 @@ th { border-bottom-color: var(--ink); font-size: 14px; }
   .page { padding-block: 32px 56px; }
   .cols, .quote, .cards { grid-template-columns: minmax(0, 1fr); }
   .progress { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabs { grid-template-columns: repeat(3, auto); }
+  .tab { font-size: 14px; padding-inline: 8px; overflow-wrap: normal; }
   .entry { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .card, .panel { padding: 16px; }
   .nav { position: static; }

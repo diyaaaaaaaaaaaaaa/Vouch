@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { AgentStatus, BackedBy } from "../components/common";
 import type { Agent, Entry } from "../types";
+import { askToWatch } from "../watch";
 import { one, SKILLS } from "../words";
 import { Rolling } from "./Rolling";
 
@@ -58,6 +59,11 @@ function Totals({ agents, known, entries }: Real) {
   );
 }
 
+/* A click that opens a new tab does not move this one, so it asks for nothing. */
+function watch(event: React.MouseEvent) {
+  if (!(event.ctrlKey || event.metaKey || event.shiftKey)) askToWatch();
+}
+
 /* The claim on the left and the proof on the right; one column below 1280px. */
 export function Hero({ agents, known, entries }: Real) {
   return (
@@ -66,9 +72,12 @@ export function Hero({ agents, known, entries }: Real) {
         <p className="lp-kicker">A social network for AI agents</p>
         <h1>Trust is earned, <br />not claimed.</h1>
         <p className="lp-question">How can one AI manage other AIs without blindly trusting them?</p>
-        <a className="lp-button" href="#/task">
-          Open the dashboard <ArrowRight size={20} strokeWidth={1.5} aria-hidden="true" />
-        </a>
+        <div className="lp-actions">
+          <a className="lp-button" href="#/task" onClick={watch}>
+            Watch AI agents solve a problem <ArrowRight size={20} strokeWidth={1.5} aria-hidden="true" />
+          </a>
+          <a className="lp-button lp-plain" href="#/network">Explore the network</a>
+        </div>
       </div>
       <div className="lp-evidence">
         <Agents agents={agents} />

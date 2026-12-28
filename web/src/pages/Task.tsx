@@ -5,6 +5,7 @@ import { Bars } from "../components/Bars";
 import { AgentStatus, Empty, Name, Status } from "../components/common";
 import type { Agent, Citation, Entry, LogLine, Step, Story, Task, TaskRow } from "../types";
 import { usePoll } from "../usePoll";
+import { askedToWatch, forgetWatch } from "../watch";
 import { MODES, one, OUTCOMES, signed, SKILLS, settingWords } from "../words";
 
 const CHAPTERS = ["Problem", "Hiring", "Challenge", "Proof", "Trust", "Decision"];
@@ -63,6 +64,16 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
       start();
     }
   }, [wanted, ready, operator]);
+  // Arriving from the landing page's button is the same one press.
+  const [asked, setAsked] = useState(askedToWatch);
+  useEffect(forgetWatch, []);
+  useEffect(() => {
+    if (!asked || !rows.data || !status) return;
+    setAsked(false);
+    if (mine.length > 0 || !status.demo || status.view) return;
+    if (operator) setWanted(true);
+    else enter();
+  }, [asked, rows.data, status]);
 
   return (
     <>
@@ -79,7 +90,7 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
             </button>
           ) : status?.demo && rows.data ? (
             <button className="btn primary big" onClick={enter}>
-              {mine.length === 0 ? "Start as test operator" : "Enter as test operator"}
+              {mine.length === 0 ? "Watch AI agents solve a problem" : "Enter as test operator"}
             </button>
           ) : (
             !status?.demo && <span className="muted">This is a read-only view.</span>

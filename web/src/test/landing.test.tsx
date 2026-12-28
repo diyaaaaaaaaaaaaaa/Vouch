@@ -84,7 +84,7 @@ describe("the landing page", () => {
     const run = (result: string, finished_ms: number) => ({ result, finished_ms });
     hub({
       "/agents": { agents: [agent("cause-finder")] },
-      "/log?after=-1": { entries: [{ action: "check" }, { action: "register" }, { action: "check" }] },
+      "/log?after=-1": { entries: ["check", "register", "check"].map((action, index) => ({ action, index, actor: "hub", text: action })) },
       "/attacks": { running: null, error: "", results: {
         "fake-reviews/gap": run("GOT THROUGH", 1), "fake-reviews/basic": run("BLOCKED", 2),
       } },
@@ -99,7 +99,8 @@ describe("the landing page", () => {
   test("very long names are clamped in their rows and shown once", async () => {
     hub({ "/agents": { agents: [agent(LONG, 1)] } });
     const view = open();
-    expect(await screen.findAllByTitle(LONG)).toBeTruthy();
+    expect(await screen.findAllByTitle("Agent 1")).toBeTruthy();
+    expect(view.container.querySelector("table")!.textContent).not.toContain(LONG); // numbered
     expect(view.container.querySelectorAll(".lp-agent")).toHaveLength(1);
     expect(view.container.querySelectorAll(".lp-review")).toHaveLength(1);
     expect(css).toContain("-webkit-line-clamp: 2");
@@ -160,6 +161,22 @@ describe("the landing page", () => {
     expect(screen.getByRole("list", { name: "Agents on the network" }).children).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Pause the animation" }));
     expect(screen.getByRole("button", { name: "Play the animation" })).toBeTruthy();
+  });
+
+  test("agents are numbered in hub order, in the list and in the log's sentences", async () => {
+    hub({
+      "/agents": { agents: [agent("lead"), agent("cause-finder")] },
+      "/log?after=-1": { entries: [{ ...entry(1, "did:key:lead"),
+        text: "lead chose cause-finder, because a leading cause-finder-2 is not it." }] },
+    });
+    const view = open();
+    expect(await screen.findByText("From the real log, with agents numbered")).toBeTruthy();
+    expect(await screen.findByText(
+      "Agent 1 chose Agent 2, because a leading cause-finder-2 is not it.")).toBeTruthy();
+    expect([...screen.getByRole("list", { name: "Agents on the network" }).children].map((row) => row.textContent))
+      .toEqual(["Agent 1", "Agent 2"]);
+    expect([...view.container.querySelectorAll(".lp-agent th")].map((cell) => cell.textContent))
+      .toEqual(["Agent 1", "Agent 2"]);
   });
 
   test("the square walks the entries in order and lights each row", async () => {
