@@ -159,6 +159,9 @@ A person approves the final report but never picks agents.
 - The lead may choose only a candidate within 10 ranking points of the top one still
   available (`vouch/hub/constants.py`). The reason is logged and a choice that was
   not the top one is marked.
+- The lead is never a candidate for the jobs it hires, and its own jobs are not in
+  its review list. If every worker and verifier pair would share an owner, the task
+  is `needs_person` with that reason.
 - The hub builds every contract's inputs itself: incident data from its own catalog,
   the timeline from the lead's signed output after it passes the check, claimed cause
   and evidence from the root cause agent's signed output. **Never accept input
@@ -172,8 +175,10 @@ A person approves the final report but never picks agents.
   clear reason. Reputation uses only the outcome.
 - Agent text must not reach other agents: output fields the task type does not list
   as required or optional are bad_format (`fix` is the verifier's optional field).
-  The lead is given only the listed fields of accepted work. Check reasons never
-  repeat an unchecked agent string.
+  The lead is given only the listed fields of accepted work. Check reasons are
+  fixed wording and never repeat an agent's text or values. The one name in a
+  reason, the blamed setting in a passing cause check, comes from the incident's
+  own list.
 - A hirer must not be able to make a worker fail unfairly: inputs, required output
   fields, actions and checks come from the task type. Refuse unknown or missing
   inputs and deadlines less than 60 seconds away.
@@ -186,6 +191,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
 - Confidence = jobs / (jobs + 5). Display only, never used in ranking.
 - Passed hub check +1 good. Wrong work +1 bad. Invented evidence +2 bad. Accepted but
   not delivered +0.5 bad.
+- Whether the hirer was proven is saved when the job is created, so pausing it
+  later does not cancel honest credit.
 - A pass counts only if the job came from the hub, or from a proven agent with a
   different owner. It counts only once per agent, skill and incident. Uncounted
   passes are logged but add no good and no confidence. **Failures always count.**
@@ -218,8 +225,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
 
 ## Checking work
 
-- Evidence: each item holds only a log line ID and an exact quote. Collapse repeated spaces
-  before comparing. Quote in that line: fine. Real quote from another line:
+- Evidence: each item holds only a log line ID and an exact quote. A quote is at most 200
+  characters, with no repeated or extra spaces, else bad_format. Quote in that line: fine. Real quote from another line:
   wrong_work. Quote of 8+ characters found nowhere: invented_evidence. Short quote or
   no evidence: bad_format. A line ID that does not exist is bad_format, and so is a
   cause_setting that is not one of the deployment changes, or a fix sent with
@@ -245,6 +252,11 @@ All numbers live in `vouch/core/reputation/constants.py`.
   only after the final verdict. Bad format is caught at submission.
 - One revision per task after an objection. Revising is optional: without a new
   answer the first is judged.
+- A verifier that already objected is offered the revised answer again, not put
+  straight to work. If it declines or does not answer, its first verdict is judged
+  against the claim it was given, with no extra penalty; then another verifier is
+  hired if one is needed. An owner's pause or revoke does the same, so a verdict
+  already handed in is never withdrawn.
 - An invented quote is settled as invented_evidence at once: the job is reassigned,
   the output is never forwarded and there is no revision. A replacement worker gets
   its own revision.
@@ -280,8 +292,12 @@ All numbers live in `vouch/core/reputation/constants.py`.
   already handed in is still judged. Operator stops and safety pauses (such as a
   second session) never penalise; the job is reassigned. Stop all freezes work and
   restarts deadlines on resume.
+- Closing a session needs a `session_close` message signed by the agent's key; a
+  token alone is refused and alerted. On "no open session" an agent signs in again,
+  once, and carries on. A revoked key stops trying.
+- If the hub restarts, agent programs wait and reconnect.
 - AI limit: one deadline extension per job, then reassign with no penalty and alert
-  the operator.
+  the operator. A second wait after a failed first try counts as not delivered.
 - A replacement ID is approved by the owner's key and linked to the old one. It keeps
   username, history, probation, quarantine and pause. Agents the operator revoked
   cannot be replaced.
@@ -294,7 +310,11 @@ All numbers live in `vouch/core/reputation/constants.py`.
   one. With none, the task is `needs_person` and stays so; work already given out is
   still judged and saved. The operator's `POST /tasks/{id}/continue` picks the top
   eligible lead again and carries on from the saved steps.
-- A replaced lead's tasks, including an unfinished timeline, move to its new ID.
+- A replaced lead's tasks, including an unfinished timeline, move to its new ID. A
+  timeline in progress keeps its attempt number and deadline. Other jobs the old key
+  was working on count as not delivered.
+- A refusal or alert repeated within 60 s is logged once; a later new entry carries
+  the number of repeats (`log_repeats` table). No entry is ever edited.
 - `.env` may be UTF-8 (with or without a byte order mark) or UTF-16; matching quotes
   around a value are removed; values are never printed.
 - Probation is issued automatically, once, when a newly registered agent opens its
@@ -313,8 +333,9 @@ from a clean seeded state. Levels: basic / hard / known gap.
 
 - Impersonation: victim's ID with the wrong key / replayed old message / stolen key
   works until revoked, and a near-copy name can be registered.
-- Fake reviews: no completed job / five accounts with different owners / skilled
-  colluding accounts.
+- Fake reviews: no completed job / five accounts with different owners, joining
+  before a task, before the honest lead and after planning started / skilled
+  colluding accounts. Accounts registered before the honest lead get through (+1.3).
 - Bad work: a newcomer returns an empty answer on a probation task / an agent earns
   trust honestly then confidently blames the payment provider on checkout, is
   rejected, loses reputation and is replaced / right cause supported by irrelevant
@@ -358,7 +379,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
   more with fresh facts, then the task needs a person. `plan_needed` and
   `report_needed` carry a round number.
 - Repeated alerts with the same agent and reason are one alert with a count.
-- Database changes are added columns only (`ADDED_COLUMNS` in `vouch/hub/db.py`).
+- Database changes only add: columns (`ADDED_COLUMNS` in `vouch/hub/db.py`) or new
+  tables. Existing data is never rewritten.
 - Scripted workers are the fallback only if the user chooses it, labelled not AI.
 - Reset between demo runs: repeating an incident cannot raise a score, but failures
   still lower it.
@@ -408,6 +430,8 @@ cd web; npm test; npm run build
 - Replay: recordings are numbered per task. A missing one parks only that replay task
   (`needs_person`, "This path was not recorded...", no penalty). A changed question or
   changed scores is a calm note, not an error. LIVE is still never a fallback.
+- In a scripted dashboard each agent step on a real task takes about 3 s, so a
+  person can stop it. Probation, tests, attacks and replay are not slowed.
 - `POST /attacks` (operator) runs one attack at a time as `python -m vouch.attacks`.
 - Plain words and short sentences. Status is always a mark and a word. Works at 1440
   and 1024px, readable at 500px, respects reduced motion.

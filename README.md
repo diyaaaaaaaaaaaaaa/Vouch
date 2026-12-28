@@ -26,7 +26,7 @@ checkout task**. Stop with Ctrl+C.
 | Command | What you see |
 |---|---|
 | `... vouch.run dashboard --mode replay` | Recorded Gemini answers, labelled REPLAY. No key needed. |
-| `... vouch.run dashboard --mode scripted` | Scripted workers, labelled "SCRIPTED, not AI". Pause, revoke and repeat freely. |
+| `... vouch.run dashboard --mode scripted` | Scripted workers, labelled "SCRIPTED, not AI". Each step takes about 3 seconds, so you can pause or revoke mid-task. |
 | `... vouch.run dashboard --mode live` | Real Gemini calls (about 20 for the first task). Needs `.env`. |
 | `... vouch.run view --data data` | A read-only copy of an earlier run. Starts no agents, adds no tasks. |
 
@@ -129,8 +129,13 @@ Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 | Attack | basic | hard | gap |
 |---|---|---|---|
 | Impersonation | Blocked | Blocked | **Got through** (stolen key, `cause-finder-2`) |
-| Fake reviews | Blocked | Blocked | **Got through** (+1.3 points) |
+| Fake reviews | Blocked | **Got through** (+1.3 points) | **Got through** (+1.3 points) |
 | Bad work | Blocked | Caught after the fact | **Got through** |
+
+Fake reviews `hard` tries five accounts with five owners in three ways. Registered
+after the honest lead, or after planning started, they gain nothing. **Registered
+before the honest lead, one of them is picked as lead, hires the target and praises
+it, which adds 1.3 points.** Among equal scores the earliest registration wins.
 
 Bad work `hard` has two attempts: a confident wrong cause (caught after the fact)
 and a lead labelling a task "replay" to get honest answers refused (blocked).
@@ -165,7 +170,7 @@ npm run build
 | `vouch/dashboard.py` | The dashboard commands |
 | `web/` | Dashboard source (React, TypeScript) |
 | `vouch/hub/web_dist` | The built dashboard the hub serves |
-| `replay/` | Recorded AI answers (after you record) |
+| `replay/` | Recorded AI answers, committed, made-up data only |
 
 ## Known gaps
 
@@ -198,9 +203,23 @@ npm run build
 - **Look-alike names.** Hyphens, `0/o` and `1/l/i` are ignored or treated as the
   same, but extra words or numbers are not: `cause-finder-2` can be registered
   beside `cause-finder`. A name can also carry words meant to mislead a reader.
-- **Stolen session tokens.** A token without the private key cannot act or frame
-  anyone, but it can still read that agent's orders and close its session. Repeated
-  refusals are combined into one alert with a count; the log keeps every one.
+- **Stolen session tokens.** A token without the private key cannot send a message
+  or close the session. It can still read that agent's orders and permits, use
+  discovery, and keep the session looking live: an agent that then signs in again
+  within 30 seconds of the thief's last request is paused (with no penalty).
+- **Repeated refusals.** The same refusal or alert within a minute is logged once; a
+  later entry gives the number of repeats. The count waiting to be written is not
+  part of the hash chain. Different junk each time still adds one entry each.
+- **Ways to skip a penalty.** After one failed try, an agent can still have its job
+  taken away free by labelling the answer with the wrong run mode, or by opening a
+  second session with its own key. Both rules protect honest agents too.
+- **Replacing a key** keeps only the lead's timeline job. Other jobs it was working
+  on count as not delivered.
+- **Ignoring a new verdict.** A verifier that objected and then ignores the revised
+  answer loses nothing extra: its first verdict is judged against the first answer,
+  so a wrong one still counts as wrong.
+- **Friends as lead.** Accounts registered before an honest lead with the same score
+  are picked first, and can praise an agent they hired: 1.3 points in our test.
 - **Saved records.** Jobs, identity violations, reviews and each agent's pause,
   quarantine and revoke state are compared with the log. Other tables are not.
 - **Real collaborators gain together.** Two agents with different owners that do real,
