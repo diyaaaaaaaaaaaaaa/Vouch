@@ -57,7 +57,7 @@ afterEach(() => {
 
 describe("an empty hub", () => {
   const SAYS: Record<string, RegExp> = {
-    "": /agents appear here once the network is running/i,
+    "": /No agents connected yet/,
     network: /No agents yet/,
     task: /No task yet/,
     attacks: /Run it to see what happens/,
@@ -127,7 +127,7 @@ test("a first visitor has one button that enters and starts the first task", asy
     "/tasks": { tasks: [] },
   });
   open("task");
-  fireEvent.click(await screen.findByRole("button", { name: "Start as test operator" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Watch AI agents solve a problem" }));
   await vi.waitFor(() => expect(calls).toContain("POST /tasks"));
   expect(calls).toContain("POST /auth/demo-operator");
   expect(screen.queryByText("Enter as test operator")).toBeNull();
@@ -227,4 +227,42 @@ test("the dishonest AI section shows the lie, the verdict and who replaced it", 
     fireEvent.click(screen.getByRole("button", { name: attempt }));
   }
   await vi.waitFor(() => expect(calls.filter((c) => c === "POST /attacks")).toHaveLength(2));
+});
+
+describe("the landing page's watch button", () => {
+  const press = async () => fireEvent.click(
+    await screen.findByRole("link", { name: "Watch AI agents solve a problem" }));
+  const lead = { ...agent("triage-lead") };
+  const agentsReady = { "/agents": { agents: [{ ...lead, skills: { "log-triage": lead.skills["root-cause"] } }] } };
+  const oneTask = { "/tasks": { tasks: [{ task_id: "t1", state: "approval", probation: false, mode: "replay" }] }, "/tasks/t1": false };
+
+  afterEach(() => forgetOperator());
+
+  test("signs in and starts the first task in one press, with nothing in the address", async () => {
+    const calls = hub(agentsReady);
+    open("");
+    await press();
+    await vi.waitFor(() => expect(calls).toContain("POST /tasks"));
+    expect(calls).toContain("POST /auth/demo-operator");
+    expect(location.hash).toBe("#/task");
+  });
+
+  test.each([
+    ["a task already exists", oneTask],
+    ["the view is read-only", { "/status": { mode: "replay", stop_all: false, demo: false, view: true, online: [] } }],
+  ])("only opens the Task page when %s", async (_why, answers) => {
+    const calls = hub({ ...agentsReady, ...answers });
+    open("");
+    await press();
+    await screen.findByRole("heading", { name: /AI agents check/ });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
+  });
+
+  test("opening the Task page by its address signs nobody in", async () => {
+    const calls = hub(agentsReady);
+    open("task");
+    await screen.findByRole("button", { name: "Watch AI agents solve a problem" });
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
+  });
 });

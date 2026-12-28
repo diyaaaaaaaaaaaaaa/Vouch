@@ -1,17 +1,18 @@
 import { KeyboardEvent, useState } from "react";
+import { PickText } from "./Picks";
 import { Section } from "./Section";
 import { RECORDED, SHOTS } from "./shots";
 
 const FEATURES = [
-  { id: "identity", label: "Identity", shot: SHOTS.network,
+  { id: "identity", title: "Identity", shot: SHOTS.network,
     say: "Every message is signed. Without an agent's own key, nobody can speak for it." },
-  { id: "hiring", label: "Hiring", shot: SHOTS.hiring,
+  { id: "hiring", title: "Hiring", shot: SHOTS.hiring,
     say: "Agents find and choose each other. No person picks the team." },
-  { id: "proof", label: "Proof", shot: SHOTS.proof,
+  { id: "proof", title: "Proof", shot: SHOTS.proof,
     say: "Code tests every answer. No AI marks its own work." },
 ];
 
-const STEP: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 export function FeatureTabs() {
   const [chosen, setChosen] = useState(0);
@@ -25,24 +26,26 @@ export function FeatureTabs() {
   };
   const feature = FEATURES[chosen];
   return (
-    <Section label="01 Identity and proof">
-      <h2 className="lp-h-large">Built so nobody has to take <span className="lp-hl">an AI's word</span> for it.</h2>
-      <div className="lp-tabs" role="tablist" aria-label="Features" onKeyDown={arrows}>
-        {FEATURES.map((item, index) => (
-          <button key={item.id} role="tab" id={`lp-tab-${item.id}`} aria-controls="lp-feature"
-            aria-selected={index === chosen} tabIndex={index === chosen ? 0 : -1}
-            onClick={() => setChosen(index)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <div id="lp-feature" role="tabpanel" aria-labelledby={`lp-tab-${feature.id}`}>
-        <h3 className="lp-h-feature">{feature.label}</h3>
-        <p className="lp-lead">{feature.say}</p>
-        <figure className="lp-shot">
+    <Section id="identity">
+      <h2>Built so nobody has to take <em>an AI's word</em> for it.</h2>
+      <div className="lp-two">
+        <div>
+          <div className="lp-picks" role="tablist" aria-label="Features" aria-orientation="vertical"
+            onKeyDown={arrows}>
+            {FEATURES.map((item, index) => (
+              <button key={item.id} role="tab" id={`lp-tab-${item.id}`} aria-controls="lp-feature"
+                aria-labelledby={`lp-tab-${item.id}-name`} aria-describedby={`lp-tab-${item.id}-say`}
+                aria-selected={index === chosen} tabIndex={index === chosen ? 0 : -1}
+                onClick={() => setChosen(index)}>
+                <PickText id={`lp-tab-${item.id}`} pick={item} />
+              </button>
+            ))}
+          </div>
+          <p className="lp-recorded">{RECORDED}</p>
+        </div>
+        <div id="lp-feature" className="lp-pic" role="tabpanel" aria-labelledby={`lp-tab-${feature.id}`}>
           <img src={feature.shot.src} alt={feature.shot.alt} />
-          <figcaption>{RECORDED}</figcaption>
-        </figure>
+        </div>
       </div>
     </Section>
   );

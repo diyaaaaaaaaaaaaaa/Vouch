@@ -1,5 +1,9 @@
 import type { CSSProperties } from "react";
+import tested from "../testedResults.json";
 import { Status } from "./common";
+
+/* What our own runs of each attack ended with. A Python test fails if this is wrong. */
+export const TESTED: Record<string, Record<string, string>> = tested;
 
 export const ATTACKS = [
   { id: "impersonation", title: "Impersonation", say: "Pretend to be another agent.", tab: "var(--blue)", ink: "#fff" },

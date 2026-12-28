@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
-import { ATTACKS, AttackTabs, LEVELS, Result } from "../components/attacks";
-import { Empty, Status } from "../components/common";
+import { ATTACKS, AttackTabs, LEVELS, Result, TESTED } from "../components/attacks";
+import { Status } from "../components/common";
 import type { AttackReport, AttackState, Dishonest } from "../types";
 import { usePoll } from "../usePoll";
 import { one, OUTCOMES } from "../words";
@@ -61,7 +61,10 @@ export function AttackLab({ operator, status }: PageProps) {
         </div>
       )}
       {report ? <Playback key={`${attack}/${level}/${report.finished_ms}`} report={report} /> : (
-        <Empty title="Not run yet">{ATTACKS.find((a) => a.id === attack)!.say} Run it to see what happens.</Empty>
+        <section className="panel stack">
+          <div className="row"><h2>Our tested result</h2><Result result={TESTED[attack][level]} /></div>
+          <p>{ATTACKS.find((a) => a.id === attack)!.say} Run it to see what happens.</p>
+        </section>
       )}
       <DishonestAI state={data} operator={operator} start={start} />
       <Bonus state={data} operator={operator} start={start} />
@@ -226,7 +229,7 @@ function Playback({ report }: { report: AttackReport }) {
 
   return (
     <section className="panel stack">
-      <div className="row"><h2>Result</h2>{report.result && <Result result={report.result} />}</div>
+      <div className="row"><h2>Your latest run</h2>{report.result && <Result result={report.result} />}</div>
       <p className="lead">{report.summary ?? report.reason}</p>
       <Scores report={report} />
       <div className="row between">

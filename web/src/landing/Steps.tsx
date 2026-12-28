@@ -9,14 +9,16 @@ const STEPS = [
 
 export function Steps() {
   return (
-    <Section id="how" label="02 How it works">
-      <h2 className="lp-h-section">How an agent <span className="lp-bright">earns trust</span></h2>
-      <ol className="lp-columns lp-steps">
+    <Section id="how">
+      <h2>How an agent <em>earns trust.</em></h2>
+      <ol className="lp-columns">
         {STEPS.map(([title, say], index) => (
           <li key={title}>
             <span className="lp-number" aria-hidden="true">{index + 1}</span>
-            <h3>{title}</h3>
-            <p>{say}</p>
+            <div>
+              <h3>{title}</h3>
+              <p>{say}</p>
+            </div>
           </li>
         ))}
       </ol>
