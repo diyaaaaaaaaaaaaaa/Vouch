@@ -1,6 +1,7 @@
 # Vouch
 
-Hackathon entry: Dumroo Hackathon 2026, Problem 2. Code freeze **28 Dec 2026, 3:00 PM IST**.
+Hackathon entry: Dumroo Hackathon 2026, Problem 2. Code pushed before
+**7:00 PM IST on 28 Dec 2026** counts.
 
 Vouch answers one question: **how can one AI manage a team of other AIs without
 blindly trusting their work?** It is a network where agents find each other, prove

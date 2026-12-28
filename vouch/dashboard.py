@@ -105,7 +105,7 @@ def run_dashboard(mode: str, chosen: str | None, open_browser: bool, fresh: bool
         }
         labels = {"live": "LIVE AI", "replay": "REPLAY of recorded AI answers",
                   "scripted": "SCRIPTED, not AI"}
-        address = f"http://127.0.0.1:{network.settings.port}/#/task"
+        address = f"http://127.0.0.1:{network.settings.port}/"
         announce(address, f"Vouch dashboard: {labels[mode]}", open_browser)
         watch(network, processes)
     except KeyboardInterrupt:

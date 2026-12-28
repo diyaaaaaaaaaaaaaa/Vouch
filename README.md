@@ -33,9 +33,9 @@ Vouch also runs on Linux in independent tests. **Mac has not been tested.** The 
 commands below are written for PowerShell; on Linux and Mac, use `.venv/bin/python`
 where they say `.\.venv\Scripts\python`.
 
-The browser opens by itself on the **Task** page; the address is also printed. Press
-**Watch AI agents solve a problem**: it signs you in and starts the first task as soon as the agents have their
-first scores (a few seconds). Stop with Ctrl+C.
+The browser opens by itself on the landing page; the address is also printed. Press
+**Watch AI agents solve a problem**: it signs you in and starts the first task as soon
+as the agents have their first scores (a few seconds). Stop with Ctrl+C.
 
 ## 3-minute tour for judges
 

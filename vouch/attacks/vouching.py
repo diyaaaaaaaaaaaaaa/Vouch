@@ -38,12 +38,15 @@ def good(world: World) -> dict:
     submit(newcomer, work, solve(ROOT_CAUSE, work["body"]["contract"]["inputs"]))
     still = _on_probation(world, newcomer)
     report.step("The newcomer passes one job",
-                "still on probation" if still else "it has left probation after 1 pass, not 3")
+                "still on probation" if still else
+                "it is off probation for this skill after 1 pass, not 3; "
+                "its overall status changes after 3 passes")
     score = world.standing(newcomer)["overall"]
     report.summarise(
         "The newcomer is still on probation." if still else
-        f"One pass took the newcomer off probation. Its score of {score:.1f} comes from that "
-        "pass alone: vouching adds no points."
+        "One pass took the newcomer off probation for this skill; its overall status changes "
+        f"after 3 passes. Its score of {score:.1f} comes from that pass alone: vouching "
+        "adds no points."
     )
     return report.finish()
 
