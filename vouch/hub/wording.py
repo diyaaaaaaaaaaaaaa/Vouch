@@ -221,6 +221,8 @@ class Words:
         return f"{about} is now {' and '.join(said) or 'back to normal'}."
 
     def _refused_request(self, actor, about, reason, details):
+        if "path" not in details:
+            return f"{actor} refused a request from someone not signed in because {reason}."
         method, path = details["method"], details["path"]
         return f"{actor} refused a {method} request to {path} because {reason}."
 

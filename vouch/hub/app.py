@@ -56,8 +56,12 @@ def create_app(hub: Hub) -> FastAPI:
         # The request's own changes were rolled back, so the refusal is logged apart.
         if request.method != "GET":
             with hub.db.transaction() as conn:
-                path = request.url.path[:constants.MAX_LOGGED_PATH]
-                details = {"method": request.method, "path": path}
+                token = _token(request.headers.get("authorization", ""))
+                # A stranger can make up endless addresses, so theirs group by reason only.
+                details = {}
+                if auth.is_signed_in(hub, conn, operator_token, token):
+                    path = request.url.path[:constants.MAX_LOGGED_PATH]
+                    details = {"method": request.method, "path": path}
                 reason = error.reason[:constants.MAX_REASON]
                 hub.log_once(conn, "hub", "refused_request", reason, details)
         return JSONResponse({"reason": error.reason}, status_code=error.status)

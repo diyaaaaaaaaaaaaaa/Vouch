@@ -19,7 +19,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Frontend (later phases)
+# Frontend
 node_modules/
 dist/
 

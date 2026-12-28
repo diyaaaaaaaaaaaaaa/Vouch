@@ -56,8 +56,22 @@ def actor_from_token(
     return Actor("owner", row["owner_id"])
 
 
+def is_signed_in(hub: Hub, conn: sqlite3.Connection, operator_token: str, token: str) -> bool:
+    """True for a person's sign-in or an agent's open session."""
+    session = conn.execute(
+        "SELECT 1 FROM sessions WHERE token_hash = ? AND closed = 0", (hash_token(token),)
+    ).fetchone()
+    if session:
+        return True
+    try:
+        actor_from_token(hub, conn, operator_token, token)
+    except Refused:
+        return False
+    return True
+
+
 def owner_sign_in(hub: Hub, conn: sqlite3.Connection, body: dict, create: bool) -> str:
-    """The owner proves it holds its key. Google sign-in arrives in Phase 5."""
+    """The owner proves it holds its key."""
     request, signature = body.get("request"), body.get("signature")
     if not isinstance(request, dict) or set(request) != {"owner_id", "name", "nonce", "timestamp"}:
         raise Refused("request needs owner_id, name, nonce and timestamp", 400)

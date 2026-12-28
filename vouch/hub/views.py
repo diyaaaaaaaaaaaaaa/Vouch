@@ -1,4 +1,4 @@
-"""Read-only views for people and, later, the dashboard. No tokens, no keys."""
+"""Read-only views for people and the dashboard. No tokens, no keys."""
 
 import json
 import sqlite3

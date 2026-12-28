@@ -28,7 +28,7 @@ MESSAGE_FIELDS: dict[str, type] = {
 
 
 class NonceStore:
-    """Remembers used nonces. In memory for now; the hub will save them."""
+    """Remembers used nonces. In memory; the hub keeps its own on disk."""
 
     def __init__(self) -> None:
         self._used: set[tuple[str, str]] = set()

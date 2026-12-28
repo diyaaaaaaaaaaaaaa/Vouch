@@ -260,6 +260,18 @@ def test_repeated_junk_is_one_log_entry_then_a_count(seeded):
     assert_log_agrees(seeded)
 
 
+def test_junk_to_many_addresses_without_a_sign_in_is_one_entry(seeded):
+    start = len(log(seeded))
+    for number in range(50):
+        seeded.http.post(f"/agents/junk-{number}/pause")
+        seeded.http.post(f"/tasks/junk-{number}/approve", headers={"Authorization": "Bearer no"})
+    assert len(log(seeded)) == start + 1
+    assert log(seeded)[-1]["details"] == {}
+    seeded.tick(60_000)
+    assert [e["details"] for e in log(seeded)[start:]] == [{}, {"repeats": 99}]
+    assert_log_agrees(seeded)
+
+
 # 11. No plan can satisfy the owner rule
 
 def test_one_owner_for_worker_and_verifier_needs_a_person(world):

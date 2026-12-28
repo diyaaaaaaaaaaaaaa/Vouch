@@ -335,6 +335,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
   was working on count as not delivered.
 - A refusal or alert repeated within 60 s is logged once; a later new entry carries
   the number of repeats (`log_repeats` table). No entry is ever edited.
+- Refused requests with no valid sign-in or open session are grouped by reason only:
+  their method and address are not logged.
 - `.env` may be UTF-8 (with or without a byte order mark) or UTF-16; matching quotes
   around a value are removed; values are never printed.
 - Probation is issued automatically, once, when a newly registered agent opens its

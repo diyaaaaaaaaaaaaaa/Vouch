@@ -1,4 +1,4 @@
-"""The one function that runs an attack, for the command line and later the dashboard."""
+"""The one function that runs an attack, for the command line and the dashboard."""
 
 import json
 import os
