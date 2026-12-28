@@ -1,6 +1,6 @@
 import { FileX, Star, UserCheck, UserX } from "lucide-react";
 import { get } from "../api";
-import { Result } from "../components/attacks";
+import { Result, TESTED } from "../components/attacks";
 import type { AttackReport, AttackState } from "../types";
 import { usePoll } from "../usePoll";
 import { Section } from "./Section";
@@ -12,16 +12,29 @@ const TILES = [
   { id: "vouching", title: "Vouching", Icon: UserCheck },
 ];
 
-/* The newest run, plus how many got through, so a later good result cannot hide a bad one. */
+const newest = (runs: [string, AttackReport][]) =>
+  runs.reduce((a, b) => (b[1].finished_ms > a[1].finished_ms ? b : a));
+
+/* Our tested results, with the visitor's own run of a level taking its place.
+   The count covers all three, so a later good result cannot hide a bad one. */
 function Latest({ id, results }: { id: string; results: Record<string, AttackReport> }) {
   const runs = Object.entries(results).filter(([key]) => key.startsWith(`${id}/`));
-  if (runs.length === 0) return <span className="lp-result">Not run here yet. Try it.</span>;
-  const [key, report] = runs.reduce((a, b) => (b[1].finished_ms > a[1].finished_ms ? b : a));
-  const through = runs.filter(([, run]) => run.result === "GOT THROUGH").length;
+  const mine = runs.length ? newest(runs) : null;
+  if (!TESTED[id]) { // vouching is a demonstration: it has no verdict
+    return (
+      <span className="lp-result">
+        {mine ? `Your latest run: ${mine[0].split("/")[1]} newcomer` : "If the newcomer fails, both lose points"}
+      </span>
+    );
+  }
+  const levels = Object.entries(TESTED[id]).map(([level, ours]) => results[`${id}/${level}`]?.result ?? ours);
+  const through = levels.filter((result) => result === "GOT THROUGH").length;
   return (
     <span className="lp-result">
-      Latest, {key.split("/")[1]}: <Result result={report.result} />
-      {through > 0 && <span>{`${through} of ${runs.length} ${runs.length === 1 ? "level" : "levels"} run got through`}</span>}
+      {mine
+        ? <>Your latest run, {mine[0].split("/")[1]}: <Result result={mine[1].result} /></>
+        : <strong className="lp-tested">Our tested result</strong>}
+      <span>{`${through} of ${levels.length} levels got through`}</span>
     </span>
   );
 }

@@ -3,13 +3,13 @@ import { goTo } from "./hooks";
 
 const SECTIONS = [
   ["start", "Start"], ["identity", "Identity and proof"], ["how", "How it works"], ["hub", "The hub"],
-  ["task", "One task"], ["attacks", "Attacks"], ["reviews", "Reviews"], ["test", "Test it"], ["gaps", "Known gaps"],
+  ["task", "One task"], ["attacks", "Attacks"], ["reviews", "Reviews"], ["test", "Test it"],
 ];
 
 /* The last section whose top has passed the upper part of the screen. */
 function sectionNow(): string {
   const page = document.documentElement;
-  if (page.scrollHeight > innerHeight && scrollY + innerHeight >= page.scrollHeight - 2) return "gaps";
+  if (page.scrollHeight > innerHeight && scrollY + innerHeight >= page.scrollHeight - 2) return "test";
   const passed = SECTIONS.filter(([id]) => {
     const top = document.getElementById(id)?.getBoundingClientRect().top;
     return top !== undefined && top <= innerHeight * 0.4;

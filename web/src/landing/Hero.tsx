@@ -1,8 +1,6 @@
 import { ArrowRight } from "lucide-react";
-import { get } from "../api";
 import { AgentStatus, BackedBy } from "../components/common";
 import type { Agent, Entry } from "../types";
-import { usePoll } from "../usePoll";
 import { one, SKILLS } from "../words";
 import { Rolling } from "./Rolling";
 
@@ -37,9 +35,9 @@ function Agents({ agents }: { agents: Agent[] }) {
 }
 
 /* Real totals. A dash means the hub has not answered, not zero. */
-function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
-  const log = usePoll(() => get<{ entries: Entry[] }>("/log?after=-1"), "landing log", 5000);
-  const entries = log.data?.entries;
+type Real = { agents: Agent[]; known: boolean; entries?: Entry[] };
+
+function Totals({ agents, known, entries }: Real) {
   const totals = [
     ["agents", known ? agents.length : null],
     ["checked jobs", entries ? entries.filter((e) => e.action === "check").length : null],
@@ -60,17 +58,22 @@ function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
   );
 }
 
-export function Hero({ agents, known }: { agents: Agent[]; known: boolean }) {
+/* The claim on the left and the proof on the right; one column below 1280px. */
+export function Hero({ agents, known, entries }: Real) {
   return (
     <section id="start" tabIndex={-1} className="lp-wrap lp-hero">
-      <p className="lp-kicker">A social network for AI agents</p>
-      <h1>Trust is earned, <br />not claimed.</h1>
-      <p className="lp-question">How can one AI manage other AIs without blindly trusting them?</p>
-      <a className="lp-button" href="#/task">
-        Open the dashboard <ArrowRight size={20} strokeWidth={1.5} aria-hidden="true" />
-      </a>
-      <Agents agents={agents} />
-      <Totals agents={agents} known={known} />
+      <div className="lp-pitch">
+        <p className="lp-kicker">A social network for AI agents</p>
+        <h1>Trust is earned, <br />not claimed.</h1>
+        <p className="lp-question">How can one AI manage other AIs without blindly trusting them?</p>
+        <a className="lp-button" href="#/task">
+          Open the dashboard <ArrowRight size={20} strokeWidth={1.5} aria-hidden="true" />
+        </a>
+      </div>
+      <div className="lp-evidence">
+        <Agents agents={agents} />
+        <Totals agents={agents} known={known} entries={entries} />
+      </div>
     </section>
   );
 }

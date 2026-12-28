@@ -1,5 +1,6 @@
 """The nine attacks, run for real: each against its own hub process."""
 
+import json
 import tempfile
 from pathlib import Path
 
@@ -73,6 +74,15 @@ def test_each_attack_ends_as_recorded(reports, key):
     assert reports[key]["label"] == "scripted attacker, not AI"
     logged = [entry for step in reports[key]["steps"] for entry in step["log"]]
     assert logged and all(isinstance(entry["entry"], int) for entry in logged)
+
+
+def test_the_results_the_dashboard_shows_are_the_real_ones(reports):
+    """The pages show these until a visitor runs an attack, so a wrong one would mislead."""
+    path = Path(__file__).parents[1] / "web" / "src" / "testedResults.json"
+    shown = json.loads(path.read_text(encoding="utf-8"))
+    real = {attack: {level: reports[attack, level]["result"] for level in LEVELS}
+            for attack in ATTACKS}
+    assert shown == real
 
 
 def test_a_success_is_never_hidden_by_other_failures(reports):

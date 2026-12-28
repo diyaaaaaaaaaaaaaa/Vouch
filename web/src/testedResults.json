@@ -1,0 +1,5 @@
+{
+  "impersonation": { "basic": "BLOCKED", "hard": "BLOCKED", "gap": "GOT THROUGH" },
+  "fake-reviews": { "basic": "BLOCKED", "hard": "GOT THROUGH", "gap": "GOT THROUGH" },
+  "bad-work": { "basic": "BLOCKED", "hard": "CAUGHT AFTER THE FACT", "gap": "GOT THROUGH" }
+}

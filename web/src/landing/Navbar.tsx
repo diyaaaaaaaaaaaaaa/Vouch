@@ -5,7 +5,7 @@ import type { PageProps } from "../App";
 import { MODES } from "../words";
 import { goTo } from "./hooks";
 
-const LINKS = [["how", "How it works"], ["attacks", "Attacks"], ["reviews", "Reviews"], ["gaps", "Known gaps"]];
+const LINKS = [["how", "How it works"], ["attacks", "Attacks"], ["reviews", "Reviews"]];
 
 /* The mode is always shown, and an operator can always stop everything. */
 function RunState({ status, operator, refresh }: Omit<PageProps, "agents">) {

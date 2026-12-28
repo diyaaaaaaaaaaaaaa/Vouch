@@ -21,3 +21,16 @@ export function goTo(id: string) {
   target?.scrollIntoView?.();
   target?.focus({ preventScroll: true });
 }
+
+/* Follows a media query. Where the browser cannot answer, it counts as matching. */
+export function useMedia(query: string): boolean {
+  const ask = () => window.matchMedia?.(query).matches ?? true;
+  const [matches, setMatches] = useState(ask);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    const follow = () => setMatches(ask());
+    list?.addEventListener("change", follow);
+    return () => list?.removeEventListener("change", follow);
+  }, [query]);
+  return matches;
+}
