@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
 import { ATTACKS, AttackTabs, LEVELS, Result, TESTED } from "../components/attacks";
-import { Status } from "../components/common";
+import { STORIES } from "../attackStories";
+import { QuarantineNote, Status } from "../components/common";
 import type { AttackReport, AttackState, Dishonest } from "../types";
 import { usePoll } from "../usePoll";
 import { one, OUTCOMES } from "../words";
@@ -219,27 +220,35 @@ function Bonus({ state, operator, start }: Starts) {
 /* The answer first. The run is already over: its steps are shown one at a time below. */
 function Playback({ report }: { report: AttackReport }) {
   const [shown, setShown] = useState(1);
+  const [open, setOpen] = useState(false); // the technical steps, closed at first
+  const story = STORIES[`${report.attack}/${report.level}`];
   const total = report.steps.length;
   const done = shown >= total;
   useEffect(() => {
-    if (done) return;
+    if (done || !open) return;
     const timer = setTimeout(() => setShown((n) => n + 1), STEP_EVERY_MS);
     return () => clearTimeout(timer);
-  }, [shown, done]);
+  }, [shown, done, open]);
 
   return (
     <section className="panel stack">
       <div className="row"><h2>Your latest run</h2>{report.result && <Result result={report.result} />}</div>
-      <p className="lead">{report.summary ?? report.reason}</p>
+      {story && story.result === report.result ? (
+        <dl className="story">
+          <dt>Who</dt><dd>{story.who}</dd>
+          <dt>What they tried</dt><dd>{story.tried}</dd>
+          <dt>What Vouch did</dt><dd>{story.did}</dd>
+          <dt>Why</dt><dd>{story.why}</dd>
+        </dl>
+      ) : <p className="lead">{report.summary ?? report.reason}</p>}
       <Scores report={report} />
-      <div className="row between">
-        <Status tone="info">
-          Finished run from {new Date(report.finished_ms).toLocaleTimeString()}, replayed step by step
-        </Status>
-        <div className="row">
-          {!done && <button className="btn" onClick={() => setShown(total)}>Show all</button>}
-          {done && <button className="btn" onClick={() => setShown(1)}>Replay the steps</button>}
-        </div>
+      <Status tone="info">Finished run from {new Date(report.finished_ms).toLocaleTimeString()}</Status>
+      <details className="stack" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>See the technical steps</summary>
+      <div className="row">
+        <span className="small muted">The finished run, replayed step by step.</span>
+        {!done && <button className="btn" onClick={() => setShown(total)}>Show all</button>}
+        {done && <button className="btn" onClick={() => setShown(1)}>Replay the steps</button>}
       </div>
       <h3>What was tried</h3>
       <p>{report.tried}</p>
@@ -265,32 +274,58 @@ function Playback({ report }: { report: AttackReport }) {
           <span><strong>{attempt.what}.</strong> {attempt.why}</span>
         </p>
       ))}
+      </details>
     </section>
   );
 }
 
+const LONG_TABLE = 6;
+const VICTIMS = ["cause-finder", "cause-rival"]; // in impersonation
+
+function role(attack: string, group: string, name: string) {
+  if (group === "attacker") return "Attacker";
+  return attack === "impersonation" && VICTIMS.includes(name) ? "Victim" : "Honest agent";
+}
+
 function Scores({ report }: { report: AttackReport }) {
+  const [all, setAll] = useState(false);
   const rows = [
     ...Object.entries(report.attackers).map((r) => ["attacker", ...r] as const),
     ...Object.entries(report.honest).map((r) => ["honest", ...r] as const),
   ];
+  const long = rows.length > LONG_TABLE;
+  const changed = rows.filter(([, , r]) =>
+    r.before.overall !== r.after.overall || r.before.status !== r.after.status);
   return (
-    <table className="scores">
-      <thead><tr><th>Agent</th><th>Score before → after</th><th>Status after</th></tr></thead>
-      <tbody>
-        {rows.map(([group, name, record]) => (
-          <tr key={name}>
-            <td>
-              {name} {report.result && <span className="muted small">({group})</span>}
-              {!!record.after.backed_by?.length && (
-                <span className="small"> Backed by {record.after.backed_by.join(", ")}</span>
-              )}
-            </td>
-            <td>{one(record.before.overall)} → {one(record.after.overall)}</td>
-            <td>{record.after.status}</td>
+    <>
+      <table className="scores">
+        <thead>
+          <tr>
+            <th>Agent</th>{report.result && <th>Role</th>}<th>Score before → after</th><th>Status after</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {(long && !all ? changed : rows).map(([group, name, record]) => (
+            <tr key={name}>
+              <td>
+                {name}
+                {!!record.after.backed_by?.length && (
+                  <span className="small"> Backed by {record.after.backed_by.join(", ")}</span>
+                )}
+              </td>
+              {report.result && <td>{role(report.attack, group, name)}</td>}
+              <td>{one(record.before.overall)} → {one(record.after.overall)}</td>
+              <td>{record.after.status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {long && (
+        <button className="btn" style={{ justifySelf: "start" }} onClick={() => setAll(!all)}>
+          {all ? "Show only changed agents" : "Show all agents"}
+        </button>
+      )}
+      {rows.some(([, , r]) => r.after.status === "quarantined") && <QuarantineNote />}
+    </>
   );
 }

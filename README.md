@@ -352,8 +352,8 @@ The five that matter most:
    capped at 5 items.
 4. **Explanations are not judged.** Checks test the named setting, the quotes and the
    fix, not whether the written reasoning is sound. The lead's report and the review
-   reasons are AI text that nobody checked. The report is shown as not verified, and
-   rejecting it changes no score.
+   reasons are AI text that nobody checked. The report is shown as “Written by AI,
+   not checked”, and rejecting it changes no score.
 5. **Look-alike and persuasive names.** `cause-finder-2` can be registered beside
    `cause-finder`. The lead's AI sees names, so a name can carry words meant to sway
    it. The 10-point choice limit and the checks on the work limit

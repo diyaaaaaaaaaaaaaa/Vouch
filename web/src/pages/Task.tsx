@@ -16,6 +16,14 @@ const STATES: Record<string, string> = {
   approved: "approved", rejected: "rejected", needs_person: "needs a person", cancelled: "cancelled",
 };
 const words = (state: string) => STATES[state] ?? state;
+const WORKING = ["triage", "planning", "working", "reporting"];
+
+/* Only when asked: the page never scrolls by itself. */
+function jump(number: number) {
+  const section = document.getElementById(`step-${number}`);
+  section?.scrollIntoView?.();
+  section?.focus({ preventScroll: true });
+}
 
 const ofSkill = (task: Task, skill: string) => task.steps.filter((s) => s.skill === skill);
 const outputOf = (step: Step) => step.signed_output?.body.output;
@@ -150,10 +158,21 @@ function OneTask({ id, status, agents, operator, act, start }: PageProps & {
       <ol className="progress" aria-label="Progress">
         {CHAPTERS.map((title, index) => (
           <li key={title} className={index < now ? "done" : index === now && !stuck ? "now" : ""}>
-            <b>{index < now ? "✔" : index + 1}</b>{title}
+            <button onClick={() => jump(index + 1)}>
+              <b>{index < now ? "✔" : index + 1}</b>{title}
+            </button>
           </li>
         ))}
       </ol>
+      <p role="status">
+        {WORKING.includes(task.state) && !status?.stop_all && "Agents are working. Scroll down to watch ↓"}
+        {task.state === "approval" && operator && (
+          // The address names the page, so the jump must not change it.
+          <a href="#/task" onClick={(e) => { e.preventDefault(); jump(6); }}>
+            Your decision is needed. Go to step 6 ↓
+          </a>
+        )}
+      </p>
       <div className="row">
         <Status tone="info">{MODES[task.mode ?? ""] ?? "mode not recorded"}</Status>
         <Status tone={stuck ? "bad" : "plain"}>{words(task.state)}</Status>
@@ -187,7 +206,7 @@ function Chapter({ number, title, say, children }: {
   number: number; title: string; say: string; children: ReactNode;
 }) {
   return (
-    <section className="chapter card">
+    <section className="chapter card" id={`step-${number}`} tabIndex={-1}>
       <header>
         <span className="number">{number}</span>
         <div>
@@ -224,6 +243,17 @@ function Hiring({ task, agents }: { task: Task; agents: Agent[] }) {
     <Chapter number={2} title="AI agents hire each other"
       say="The network picks a lead. The lead chooses its partners and says why.">
       {task.choices.length === 0 && <p className="muted">Waiting for the first hire.</p>}
+      {task.choices.length > 0 && (
+        <p className="small">
+          Ranking points combine trust score (70%), recent passes (20%) and availability (10%), so
+          they differ from the trust score.
+        </p>
+      )}
+      {task.choices.some((c) => c.reason.includes("may_choose")) && (
+        <p className="small">
+          “may_choose” means its ranking is close enough to the best to be hired.
+        </p>
+      )}
       <div className="cols">
         {task.choices.map((choice, index) => (
           <div className="inner stack" key={index}>
@@ -276,16 +306,22 @@ function Challenge({ task, story, agents }: { task: Task; story: Story; agents: 
   const causes = ofSkill(task, "root-cause").filter((s) => outputOf(s));
   const verifiers = ofSkill(task, "fix-verification").filter((s) => outputOf(s));
   const objections = story.events.filter((e: Entry) => e.action === "revision");
+  const explained = causes.findIndex((s) => outputOf(s)!.cause_setting === "db_pool_size");
   return (
     <Chapter number={3} title="One agent challenges another"
       say="One names the cause and quotes the logs. A different owner's agent tries to disprove it.">
       {causes.length === 0 && <p className="muted">Waiting for a cause to be named.</p>}
-      {causes.map((step) => (
+      {causes.map((step, index) => (
         <div className="panel stack" key={step.step_id}>
           <p>
             <Name agents={agents} id={step.agent_id} /> says the cause is the setting{" "}
             <mark>{outputOf(step)!.cause_setting}</mark>
           </p>
+          {index === explained && (
+            <p className="small">
+              This setting limits how many database connections the shop can use at once.
+            </p>
+          )}
           <Quotes items={outputOf(step)!.evidence ?? []} logs={story.logs} />
         </div>
       ))}
@@ -403,11 +439,12 @@ function Decision({ task, operator, act }: {
       {!task.report ? <p className="muted">The report comes once the work has been checked.</p> : (
         <div className="cols">
           <div className="panel stack">
-            <Status tone="warn">Report: not verified</Status>
+            <Status tone="warn">Written by AI, not checked</Status>
+            <p className="small">Compare it with the checked facts before you decide.</p>
             <p>{task.report.text}</p>
           </div>
           <div className="panel stack">
-            <Status tone="good">Checked by the network</Status>
+            <Status tone="good">Checked by code</Status>
             <ul>{passed.map((s) => <li key={s.step_id}>✔ {s.check_reason}</li>)}</ul>
           </div>
         </div>
@@ -422,7 +459,10 @@ function Decision({ task, operator, act }: {
         <p className="muted">Waiting for a person to approve or reject.</p>
       )}
       {ENDED.includes(task.state) && (
-        <Status tone={task.state === "approved" ? "good" : "bad"}>A person {task.state} this report</Status>
+        <>
+          <Status tone={task.state === "approved" ? "good" : "bad"}>A person {task.state} this report</Status>
+          <p>Done. <a href="#/attacks">Now try to cheat it.</a></p>
+        </>
       )}
     </Chapter>
   );

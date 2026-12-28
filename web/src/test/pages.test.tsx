@@ -150,6 +150,90 @@ test("an attack shows its result, one sentence and the scores, with log entries 
   expect(view.container.querySelector("details")!.open).toBe(false);
 });
 
+const standing = (overall: number, status = "active") => ({ overall, status, skills: {} });
+const finished = (result: string, extra = {}) => ({
+  "/attacks": { running: null, error: "", results: { "impersonation/basic": {
+    attack: "impersonation", level: "basic", result, summary: "It ended otherwise.", reason: "",
+    tried: "tried", finished_ms: 0, steps: [], attempts: [], attackers: {}, honest: {}, ...extra,
+  } } },
+});
+
+test("an expected result is told as a story, with roles and only changed rows", async () => {
+  const same = { before: standing(57.1), after: standing(57.1) };
+  hub(finished("BLOCKED", {
+    attackers: { attacker: { before: standing(57.1), after: standing(10, "quarantined") } },
+    honest: { "cause-finder": same, a: same, b: same, c: same, d: same, e: same },
+  }));
+  const view = open("attacks");
+  expect(await screen.findByText("What Vouch did")).toBeTruthy();
+  expect(screen.getByText("Attacker")).toBeTruthy();
+  expect(screen.getByText(/cannot work until a person releases it/)).toBeTruthy();
+  expect(screen.queryByText("cause-finder")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all agents" }));
+  expect(screen.getByText("Victim")).toBeTruthy();
+  expect(view.container.querySelector("details")!.open).toBe(false);
+});
+
+test("a run that ends differently shows the report's own summary", async () => {
+  hub(finished("GOT THROUGH"));
+  open("attacks");
+  expect(await screen.findByText("It ended otherwise.")).toBeTruthy();
+  expect(screen.queryByText("What Vouch did")).toBeNull();
+});
+
+test("a stopped network shows agents as stopped and keeps their status", async () => {
+  hub({
+    "/status": { mode: "replay", stop_all: true, demo: true, online: ["did:key:cause-finder"] },
+    "/agents": { agents: [agent("cause-finder")] },
+  });
+  open("network");
+  expect(await screen.findByText(/Stopped\./)).toBeTruthy();
+  expect(screen.queryByText(/Running now/)).toBeNull();
+  expect(screen.getByText("active")).toBeTruthy();
+});
+
+test("the alerts panel closes when the page changes", async () => {
+  hub();
+  await enterAsOperator();
+  open("network");
+  fireEvent.click(await screen.findByRole("button", { name: /Alerts/ }));
+  expect(screen.getByText(/No alerts/)).toBeTruthy();
+  location.hash = "#/log";
+  await vi.waitFor(() => expect(screen.queryByText(/No alerts/)).toBeNull());
+});
+
+const taskIn = (state: string) => ({
+  "/tasks": { tasks: [{ task_id: "t1", state, probation: false, mode: "replay" }] },
+  "/tasks/t1": {
+    task_id: "t1", state, lead_id: null, mode: "replay", note: null, reused: null,
+    report: { text: "words" }, steps: [], choices: [], reviews: [],
+  },
+  "/tasks/t1/story": {
+    title: "T", report: "R", logs: [], error_before: 68.75, restoring: {}, fix: null,
+    error_after: null, events: [],
+  },
+});
+
+test.each([
+  ["working", "Agents are working. Scroll down to watch ↓"],
+  ["approval", "Your decision is needed. Go to step 6 ↓"],
+])("a task that is %s says so under the steps", async (state, line) => {
+  hub(taskIn(state));
+  await enterAsOperator();
+  open("task");
+  expect(await screen.findByText(line)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe(line);
+  expect(screen.getByText("Written by AI, not checked")).toBeTruthy();
+  expect(screen.getByText("Checked by code")).toBeTruthy();
+});
+
+test("a decided task points to the Attack Lab", async () => {
+  hub(taskIn("approved"));
+  open("task");
+  const link = await screen.findByRole("link", { name: "Now try to cheat it." });
+  expect(link.getAttribute("href")).toBe("#/attacks");
+});
+
 test("a backed agent's card says who backs it", async () => {
   const vouchers = [{ agent_id: "did:key:b", name: "cause-finder", skill: "root-cause", state: "open" }];
   hub({ "/agents": { agents: [{ ...agent("newcomer", "probation"), vouchers }] } });

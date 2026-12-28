@@ -97,7 +97,8 @@ summary { cursor: pointer; }
 
 /* the story of one task */
 .progress { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.progress li { border: 1px solid var(--line); background: var(--surface); padding: 10px 12px; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+.progress li { border: 1px solid var(--line); background: var(--surface); font-size: 14px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+.progress button { display: block; width: 100%; height: 100%; padding: 10px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .progress li b { display: block; font-size: 18px; color: var(--blue); }
 .progress li.done { color: var(--ink); border-color: var(--ink); }
 .progress li.now { color: var(--ink-inverse); background: var(--blue); border-color: var(--blue); }
@@ -141,6 +142,14 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { border-bottom-color: var(--ink); font-size: 14px; }
 .scores td:last-child { white-space: nowrap; }
+.scores td:nth-child(2) { overflow-wrap: normal; } /* never break "Attacker" in two */
+p[role="status"]:empty { position: absolute; } /* still announced, but leaves no gap */
+
+/* an attack as a plain story, and its closed technical steps */
+.story { display: grid; gap: 4px; margin: 0; }
+.story dt { font-weight: 700; }
+.story dd { margin: 0 0 8px; max-width: 70ch; }
+details.stack > :not(summary) { margin-top: 16px; }
 
 /* log: rows split by lines */
 .search { width: 100%; height: 52px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 0; background: var(--surface); }

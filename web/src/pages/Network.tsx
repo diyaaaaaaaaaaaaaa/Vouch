@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
-import { AgentStatus, BackedBy, Confirm, Dialog, Empty, Status } from "../components/common";
+import { AgentStatus, BackedBy, Confirm, Dialog, Empty, QuarantineNote, Status } from "../components/common";
 import type { Agent, Change } from "../types";
 import { usePoll } from "../usePoll";
 import { one, OUTCOMES, SKILLS } from "../words";
@@ -24,16 +24,22 @@ export function Network({ status, agents, operator }: PageProps) {
       <div className="cards">
         {agents.map((agent) => (
           <AgentCard key={agent.profile.agent_id} agent={agent}
-            online={status?.online.includes(agent.profile.agent_id) ?? false}
+            running={running(status, agent)}
             onOpen={() => setOpen(agent.profile.agent_id)} />
         ))}
       </div>
-      {selected && <Details agent={selected} agents={agents} operator={operator} onClose={() => setOpen("")} />}
+      {selected && <Details agent={selected} running={running(status, selected)} agents={agents} operator={operator} onClose={() => setOpen("")} />}
     </>
   );
 }
 
-function AgentCard({ agent, online, onOpen }: { agent: Agent; online: boolean; onOpen: () => void }) {
+/* While everything is stopped, a connected agent is not running. */
+function running(status: PageProps["status"], agent: Agent) {
+  if (!status?.online.includes(agent.profile.agent_id)) return "Not running.";
+  return status.stop_all ? "Stopped." : "Running now.";
+}
+
+function AgentCard({ agent, running, onOpen }: { agent: Agent; running: string; onOpen: () => void }) {
   const skills = Object.entries(agent.skills);
   const latest = agent.reviews_received[agent.reviews_received.length - 1];
   return (
@@ -43,7 +49,7 @@ function AgentCard({ agent, online, onOpen }: { agent: Agent; online: boolean; o
         <AgentStatus status={agent.status} />
       </div>
       <p className="small muted">
-        Owner: {agent.owner_name}. {online ? "Running now." : "Not running."}
+        Owner: {agent.owner_name}. {running}
       </p>
       <BackedBy agent={agent} />
       {skills.map(([skill, record]) => (
@@ -63,8 +69,8 @@ function AgentCard({ agent, online, onOpen }: { agent: Agent; online: boolean; o
   );
 }
 
-function Details({ agent, agents, operator, onClose }: {
-  agent: Agent; agents: Agent[]; operator: boolean; onClose: () => void;
+function Details({ agent, running, agents, operator, onClose }: {
+  agent: Agent; running: string; agents: Agent[]; operator: boolean; onClose: () => void;
 }) {
   const id = agent.profile.agent_id;
   const { data } = usePoll(() => get<{ changes: Change[] }>(`/agents/${id}/history`), `history ${id}`);
@@ -89,7 +95,8 @@ function Details({ agent, agents, operator, onClose }: {
       <div className="row"><AgentStatus status={agent.status} />
         {agent.paused_by && <span className="small">Paused by: {agent.paused_by}</span>}
       </div>
-      <p className="small muted">Full ID: {id}</p>
+      {agent.status === "quarantined" && <QuarantineNote />}
+      <p className="small muted">{running} Full ID: {id}</p>
       {operator ? (
         <div className="row">
           {agent.status !== "revoked" && (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { enterAsOperator, forgetOperator, get, post } from "../api";
 import type { Agent, Alert, Status as HubStatus } from "../types";
 import { usePoll } from "../usePoll";
@@ -7,8 +7,9 @@ import { Status } from "./common";
 
 const LINKS = [["network", "Network"], ["task", "Task"], ["attacks", "Attack Lab"], ["log", "Activity log"]];
 
-function Alerts({ agents }: { agents: Agent[] }) {
+function Alerts({ agents, page }: { agents: Agent[]; page: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [page]); // another page, another subject
   const { data } = usePoll(() => get<{ alerts: Alert[] }>("/alerts"), "alerts");
   const alerts = [...(data?.alerts ?? [])].sort((a, b) => b.at_ms - a.at_ms);
   const name = (id: string | null) => agents.find((a) => a.profile.agent_id === id)?.profile.name;
@@ -66,7 +67,7 @@ export function Nav({ page, status, agents, operator, refresh }: {
           )}
           {status && !status.demo && <Status tone="plain">Read-only</Status>}
           {status?.stop_all && <Status tone="bad">Everything is stopped</Status>}
-          {operator && <Alerts agents={agents} />}
+          {operator && <Alerts agents={agents} page={page} />}
           {operator && status && (
             <button
               className="btn stop"

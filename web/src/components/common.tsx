@@ -22,6 +22,14 @@ export function AgentStatus({ status }: { status: string }) {
   return <Status tone={AGENT_TONES[status] ?? "plain"}>{status}</Status>;
 }
 
+export function QuarantineNote() {
+  return (
+    <p className="small">
+      Quarantined means it cannot work until a person releases it. Its score stays low.
+    </p>
+  );
+}
+
 /* Who shares this agent's risk. */
 export function BackedBy({ agent }: { agent: Agent }) {
   const names = [...new Set((agent.vouchers ?? []).map((v) => v.name))];
