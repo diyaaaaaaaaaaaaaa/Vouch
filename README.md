@@ -290,7 +290,7 @@ The five that matter most:
 
 The rest:
 
-- **Anyone at this computer's browser can be test operator** in a dashboard. Real
+- **Any program on this computer can be test operator** in a dashboard. Real
   owner sign-in is not built.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
   operator's permission by making another test owner.

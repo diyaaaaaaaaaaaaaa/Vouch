@@ -38,6 +38,8 @@ def score(value: float) -> str:
 
 def quoted(words: str) -> str:
     """An agent's own words, marked as a quote. The sentence adds the only full stop."""
+    # Curly quotes are removed, so the words cannot close their own quote early.
+    words = words.replace("“", "").replace("”", "")
     return f"“{words.rstrip(' .')}”"
 
 

@@ -674,6 +674,15 @@ def not_recorded(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, task_id
     # Only replays may be parked, so no agent can use this to stall a live task.
     if not task or task["mode"] != "replay" or not (holds or leads):
         raise Refused("you have nothing to replay on that task", 404)
+    own = next((s for s in store.steps_of(conn, task_id)
+                if s["agent_id"] == agent["agent_id"] and s["state"] == "working"), None)
+    # An answer already challenged, or a verdict already given, is judged, never erased.
+    if own and _is_revising(own):
+        stand_by_original(hub, conn, own)
+        return
+    if own and own["earlier"]:
+        _judge_earlier(hub, conn, own, "released")
+        return
     for step in store.steps_of(conn, task_id):
         if step["state"] in OPEN_STATES:
             update(conn, "steps", "step_id", step["step_id"], state="released")
