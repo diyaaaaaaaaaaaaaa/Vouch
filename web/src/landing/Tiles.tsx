@@ -1,62 +1,71 @@
-import { FileX, Star, UserCheck, UserX } from "lucide-react";
 import { get } from "../api";
 import { Result, TESTED } from "../components/attacks";
 import type { AttackReport, AttackState } from "../types";
 import { usePoll } from "../usePoll";
 import { Section } from "./Section";
 
-const TILES = [
-  { id: "impersonation", title: "Impersonation", Icon: UserX },
-  { id: "fake-reviews", title: "Fake reviews", Icon: Star },
-  { id: "bad-work", title: "Bad work", Icon: FileX },
-  { id: "vouching", title: "Vouching", Icon: UserCheck },
+const ATTACKS = [
+  ["impersonation", "Impersonation", "An agent pretends to be another one."],
+  ["fake-reviews", "Fake reviews", "Fake accounts praise each other."],
+  ["bad-work", "Bad work", "A trusted agent gives a wrong answer."],
 ];
 
-const newest = (runs: [string, AttackReport][]) =>
-  runs.reduce((a, b) => (b[1].finished_ms > a[1].finished_ms ? b : a));
+type Results = Record<string, AttackReport>;
+
+/* The visitor's newest run of one attack, as [level, report]. */
+function latest(id: string, results: Results) {
+  const runs = Object.entries(results).filter(([key]) => key.startsWith(`${id}/`));
+  if (!runs.length) return null;
+  const [key, report] = runs.reduce((a, b) => (b[1].finished_ms > a[1].finished_ms ? b : a));
+  return [key.split("/")[1], report] as const;
+}
 
 /* Our tested results, with the visitor's own run of a level taking its place.
    The count covers all three, so a later good result cannot hide a bad one. */
-function Latest({ id, results }: { id: string; results: Record<string, AttackReport> }) {
-  const runs = Object.entries(results).filter(([key]) => key.startsWith(`${id}/`));
-  const mine = runs.length ? newest(runs) : null;
-  if (!TESTED[id]) { // vouching is a demonstration: it has no verdict
-    return (
-      <span className="lp-result">
-        {mine ? `Your latest run: ${mine[0].split("/")[1]} newcomer` : "If the newcomer fails, both lose points"}
-      </span>
-    );
-  }
+function Count({ id, results }: { id: string; results: Results }) {
+  const mine = latest(id, results);
   const levels = Object.entries(TESTED[id]).map(([level, ours]) => results[`${id}/${level}`]?.result ?? ours);
   const through = levels.filter((result) => result === "GOT THROUGH").length;
   return (
-    <span className="lp-result">
-      {mine
-        ? <>Your latest run, {mine[0].split("/")[1]}: <Result result={mine[1].result} /></>
-        : <strong className="lp-tested">Our tested result</strong>}
-      <span>{`${through} of ${levels.length} levels got through`}</span>
-    </span>
+    <div>
+      <p className="lp-source">
+        {mine ? <>Your latest run, {mine[0]}: <Result result={mine[1].result} /></> : "Our tested result"}
+      </p>
+      <span className="lp-res">{through} of {levels.length}</span>
+      <p>levels got through</p>
+    </div>
   );
 }
 
 export function Tiles() {
   const { data } = usePoll(() => get<AttackState>("/attacks"), "attacks");
+  const results = data?.results ?? {};
+  const vouched = latest("vouching", results);
   return (
-    <Section id="attacks" label="05 Attacks">
-      <h2 className="lp-h-section">Three attacks. <span className="lp-hl">Honest results.</span></h2>
-      <p className="lp-lead">These attackers are scripted, not AI. Vouching is a bonus.</p>
+    <Section id="attacks">
+      <h2>Three attacks. <em>Honest results.</em></h2>
       <ul className="lp-columns lp-attacks">
-        {TILES.map((tile) => (
-          <li key={tile.id}>
-            <a href="#/attacks">
-              <tile.Icon size={40} strokeWidth={1.5} aria-hidden="true" />
-              <strong>{tile.title}</strong>
-              <Latest id={tile.id} results={data?.results ?? {}} />
-              <span className="lp-tile-link">Open the Attack Lab</span>
-            </a>
+        {ATTACKS.map(([id, title, say]) => (
+          <li key={id}>
+            <Count id={id} results={results} />
+            <div>
+              <h3>{title}</h3>
+              <p>{say}</p>
+            </div>
           </li>
         ))}
+        <li>
+          <div>
+            <p className="lp-source">{vouched ? `Your latest run: ${vouched[0]} newcomer` : "Scripted, not AI"}</p>
+            <span className="lp-res lp-bonus">Bonus</span>
+          </div>
+          <div>
+            <h3>Vouching</h3>
+            <p>If the newcomer fails, both lose points.</p>
+          </div>
+        </li>
       </ul>
+      <p className="lp-recorded">These attackers are scripted, not AI.</p>
     </Section>
   );
 }

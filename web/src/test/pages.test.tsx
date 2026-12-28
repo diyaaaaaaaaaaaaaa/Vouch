@@ -57,7 +57,7 @@ afterEach(() => {
 
 describe("an empty hub", () => {
   const SAYS: Record<string, RegExp> = {
-    "": /agents appear here once the network is running/i,
+    "": /No agents connected yet/,
     network: /No agents yet/,
     task: /No task yet/,
     attacks: /Run it to see what happens/,

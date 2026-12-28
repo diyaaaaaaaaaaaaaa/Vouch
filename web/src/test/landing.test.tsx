@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { enterAsOperator, forgetOperator } from "../api";
 import { App } from "../App";
 
 // Vitest empties imported CSS, so the file is read as text.
@@ -45,106 +46,162 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/* What a screen reader hears, and what the rolled digits end on. */
-const finals = (view: ReturnType<typeof open>, inside: string) =>
-  [...view.container.querySelectorAll(`${inside} .lp-rolling .lp-sr`)].map((e) => e.textContent);
-const shown = (number: Element) => [...number.querySelector("[aria-hidden]")!.children]
-  .map((part) => part.matches(".lp-digit")
-    ? String(-parseInt((part.firstChild as HTMLElement).style.transform.replace("translateY(", "")) / 10 + 0)
-    : part.textContent)
-  .join("");
-
 const lessMovement = () => vi.stubGlobal("matchMedia", (query: string) => ({
   matches: query.includes("reduced-motion"), addEventListener() {}, removeEventListener() {},
 }));
 
+/* jsdom has no canvas: a pen that accepts every call, so the drawing code runs. */
+function pen() {
+  const calls: string[] = [];
+  const context = new Proxy({} as Record<string, unknown>, {
+    get: (_, name: string) => (...args: unknown[]) => {
+      calls.push(name === "fillText" ? `text ${args[0]}` : name);
+      return { width: 40 };
+    },
+    set: () => true,
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1440);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(900);
+  return calls;
+}
+
+const five = { "/agents": { agents: ["a", "b", "c", "d", "e", "f"].map((name) => agent(name)) } };
+
 describe("the landing page", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("the hero has the claim, the section list, two buttons and two outside links", () => {
+    hub();
+    open();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Trust is earned, not claimed.");
+    const list = screen.getByRole("navigation", { name: "Sections" });
+    expect(list.querySelectorAll("a")).toHaveLength(7);
+    expect(screen.getByRole("link", { name: "Watch AI agents solve a problem" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Explore the network" }).getAttribute("href")).toBe("#/network");
+    for (const link of screen.getAllByRole("link", { name: /^(GitHub|LinkedIn)$/ })) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    expect(screen.queryByRole("link", { name: "Open dashboard" })).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  test("the seven sections come in order, and the list goes to each without changing the address", () => {
+    hub();
+    const view = open();
+    const labels = [...view.container.querySelectorAll(".lp-label")].map((label) => label.textContent);
+    expect(labels).toEqual(["01 Identity and proof", "02 How it works", "03 The hub",
+      "04 One problem, solved", "05 Attacks", "06 Check it yourself"]); // the seventh is its heading
+    for (const link of view.container.querySelectorAll<HTMLAnchorElement>(".lp-toc a")) {
+      const section = document.getElementById(link.getAttribute("href")!.slice(1))!;
+      section.scrollIntoView = vi.fn();
+      fireEvent.click(link);
+      expect(section.scrollIntoView).toHaveBeenCalled();
+    }
+    expect(location.hash).toBe("");
+  });
+
   test("with an empty hub every section says something true", async () => {
     hub();
-    const view = open();
-    expect(await screen.findByText(/agents appear here once the network is running/)).toBeTruthy();
-    expect(screen.getByText("No agents connected yet.")).toBeTruthy();
-    expect(await screen.findByText("No log entries yet.")).toBeTruthy();
-    expect(screen.getByText("No reviews yet. Start a task to see the first one.")).toBeTruthy();
-    expect(screen.getAllByText("Our tested result")).toHaveLength(3);
-    expect(screen.getAllByText("1 of 3 levels got through")).toHaveLength(2);
-    expect(screen.getByText("2 of 3 levels got through")).toBeTruthy();
-    expect(screen.getByText("If the newcomer fails, both lose points")).toBeTruthy();
-    expect(view.container.querySelectorAll(".lp-review, .lp-agent")).toHaveLength(0);
-  });
-
-  test("with a stopped hub the totals show dashes, not zeroes", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("no connection"); }));
-    const view = open();
-    expect(await screen.findByText(/The hub is not answering/)).toBeTruthy();
-    expect(finals(view, ".lp-totals")).toEqual(["–", "–", "–"]);
-  });
-
-  test("real totals, and a later good result does not hide a bad one", async () => {
-    const run = (result: string, finished_ms: number) => ({ result, finished_ms });
-    hub({
-      "/agents": { agents: [agent("cause-finder")] },
-      "/log?after=-1": { entries: ["check", "register", "check"].map((action, index) => ({ action, index, actor: "hub", text: action })) },
-      "/attacks": { running: null, error: "", results: {
-        "fake-reviews/gap": run("GOT THROUGH", 1), "fake-reviews/basic": run("BLOCKED", 2),
-      } },
-    });
-    const view = open();
-    // Both runs are fake reviews: hard keeps our result, so two of three still got through.
-    expect(await screen.findByText(/Your latest run, basic/)).toBeTruthy();
-    expect(screen.getAllByText("2 of 3 levels got through")).toHaveLength(1);
-    await vi.waitFor(() => expect(finals(view, ".lp-totals")).toEqual(["1", "2", "3"]));
-  });
-
-  test("very long names are clamped in their rows and shown once", async () => {
-    hub({ "/agents": { agents: [agent(LONG, 1)] } });
-    const view = open();
-    expect(await screen.findAllByTitle("Agent 1")).toBeTruthy();
-    expect(view.container.querySelector("table")!.textContent).not.toContain(LONG); // numbered
-    expect(view.container.querySelectorAll(".lp-agent")).toHaveLength(1);
-    expect(view.container.querySelectorAll(".lp-review")).toHaveLength(1);
-    expect(css).toContain("-webkit-line-clamp: 2");
-  });
-
-  test("every review is shown once", async () => {
-    hub({ "/agents": { agents: [agent("cause-finder", 4)] } });
-    const view = open();
-    await screen.findByText("Written by AI agents, not people");
-    expect(view.container.querySelectorAll(".lp-review")).toHaveLength(4);
-  });
-
-  test("scripted reviews are not called AI", async () => {
-    hub({
-      "/status": { mode: "scripted", stop_all: false, demo: true, online: [] },
-      "/agents": { agents: [agent("cause-finder", 1)] },
-    });
     open();
-    expect(await screen.findByText("Written by scripted agents, not AI")).toBeTruthy();
+    expect(await screen.findByText("No agents connected yet.")).toBeTruthy();
+    expect(await screen.findByText("No log entries yet.")).toBeTruthy();
+    expect(screen.getAllByText("Our tested result")).toHaveLength(3);
+    expect(screen.getAllByText("1 of 3")).toHaveLength(2);
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(screen.getByText("4 of our 9 attack runs get through. We show them.")).toBeTruthy();
   });
 
-  test("in-page links leave the address alone, and the tabs work by keyboard", async () => {
+  test("a later good result does not hide a bad one", async () => {
+    const run = (result: string, finished_ms: number) => ({ result, finished_ms });
+    hub({ "/attacks": { running: null, error: "", results: {
+      "fake-reviews/gap": run("GOT THROUGH", 1), "fake-reviews/basic": run("BLOCKED", 2),
+    } } });
+    open();
+    expect(await screen.findByText(/Your latest run, basic/)).toBeTruthy();
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+  });
+
+  test("check it yourself links to the three pages and the README", () => {
+    hub();
+    const view = open();
+    expect([...view.container.querySelectorAll(".lp-rows a")].map((a) => a.getAttribute("href")))
+      .toEqual(["#/task", "#/attacks", "#/log", "https://github.com/diyaaaaaaaaaaaaaa/Vouch#readme"]);
+  });
+
+  test("an operator can stop everything, and a visitor cannot", async () => {
     hub();
     open();
-    fireEvent.click(screen.getAllByRole("link", { name: "Reviews" })[0]); // the navbar one
-    expect(location.hash).toBe("");
+    await screen.findByText("REPLAY of recorded AI");
+    expect(screen.queryByRole("button", { name: /Stop all/ })).toBeNull();
+    cleanup();
+    await enterAsOperator().catch(() => {});
+    hub({ "/auth/demo-operator": { token: "t" } });
+    await enterAsOperator();
+    open();
+    expect(await screen.findByRole("button", { name: /Stop all/ })).toBeTruthy();
+    forgetOperator();
+  });
+
+  test("the tabs work by keyboard", () => {
+    hub();
+    open();
     const first = screen.getByRole("tab", { name: "Identity" });
-    fireEvent.keyDown(first, { key: "ArrowRight" });
+    fireEvent.keyDown(first, { key: "ArrowDown" });
     const second = screen.getByRole("tab", { name: "Hiring" });
     expect(second.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(second);
   });
 
-  test("the sections come in the agreed order", () => {
-    hub();
+  test("the canvas draws up to five agents by number, hidden from screen readers", async () => {
+    const calls = pen();
+    hub(five);
     const view = open();
-    const labels = [...view.container.querySelectorAll(".lp-label")].map((label) => label.textContent);
-    expect(labels).toEqual(["01 Identity and proof", "02 How it works", "03 The hub", "04 One task",
-      "05 Attacks", "06 Reviews"]);
+    await screen.findByRole("list", { name: "Agents on the network" });
+    await vi.waitFor(() => expect(calls).toContain("text Agent 5"));
+    expect(calls).not.toContain("text Agent 6");
+    expect(view.container.querySelector("canvas")!.getAttribute("aria-hidden")).toBe("true");
   });
 
-  test("flat and square: no gradients, glows, shadows or rounded corners", () => {
-    expect(css).not.toMatch(/gradient|shadow|blur|text-align: center/);
-    expect([...css.matchAll(/border-radius: ([^;]+);/g)].filter((m) => m[1] !== "0")).toEqual([]);
+  test("the canvas stops when paused, when hidden and when the page is left", () => {
+    pen();
+    const asked = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(7);
+    const stopped = vi.spyOn(window, "cancelAnimationFrame");
+    hub();
+    const view = open();
+    expect(asked).toHaveBeenCalled();
+    asked.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Pause the background" }));
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Play the background" }));
+    expect(asked).toHaveBeenCalledTimes(1);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    asked.mockClear();
+    fireEvent(document, new Event("visibilitychange"));
+    expect(asked).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    stopped.mockClear();
+    view.unmount();
+    expect(stopped).toHaveBeenCalledWith(7);
+  });
+
+  test("with reduced motion the canvas is one still picture and the steps are listed", () => {
+    lessMovement();
+    const calls = pen();
+    const asked = vi.spyOn(window, "requestAnimationFrame");
+    hub();
+    const view = open();
+    expect(calls).toContain("clearRect");
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /the background/ })).toBeNull();
+    expect(view.container.querySelector(".lp-pulse, .lp-track")).toBeNull();
+    expect(view.container.querySelectorAll(".lp-listed li")).toHaveLength(5);
+  });
+
+  test("flat and square: no gradients, shadows or rounded corners", () => {
+    expect(css).not.toMatch(/gradient|shadow/);
+    expect(css).not.toMatch(/border-radius: [1-9]/);
   });
 
   const entry = (index: number, actor: string) =>
@@ -175,8 +232,6 @@ describe("the landing page", () => {
       "Agent 1 chose Agent 2, because a leading cause-finder-2 is not it.")).toBeTruthy();
     expect([...screen.getByRole("list", { name: "Agents on the network" }).children].map((row) => row.textContent))
       .toEqual(["Agent 1", "Agent 2"]);
-    expect([...view.container.querySelectorAll(".lp-agent th")].map((cell) => cell.textContent))
-      .toEqual(["Agent 1", "Agent 2"]);
   });
 
   test("the square walks the entries in order and lights each row", async () => {
@@ -206,9 +261,9 @@ describe("the landing page", () => {
     const at = (top: number) => {
       track.getBoundingClientRect = () => ({ top, height: 3800 }) as DOMRect;
       fireEvent.scroll(window);
-      return view.container.querySelector("[aria-current=step]")!.textContent;
+      return view.container.querySelector("[aria-current=step] span")!.textContent;
     };
-    expect([at(500), at(64 - 700), at(64 - 2900), at(-9000), at(64)])
+    expect([at(500), at(-700), at(-2900), at(-9000), at(0)])
       .toEqual(["Hiring", "Challenge", "Decision", "Decision", "Hiring"]);
     fireEvent.click(screen.getByRole("button", { name: "Proof" }));
     expect(scroll).toHaveBeenCalledWith({ top: 1500 });
@@ -234,41 +289,5 @@ describe("the landing page", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(document.activeElement).toBe(opener);
     }
-  });
-
-  test("scores and counts roll to their real values", async () => {
-    hub({ "/agents": { agents: [agent("roll-check")] } });
-    const view = open();
-    await screen.findByRole("table");
-    const score = view.container.querySelector(".lp-score .lp-rolling")!;
-    expect(finals(view, ".lp-score")).toEqual(["57.1"]);
-    await vi.waitFor(() => expect(shown(score)).toBe("57.1"));
-  });
-
-  test("with reduced motion nothing turns or rolls, and every value is final", async () => {
-    lessMovement();
-    hub({ "/agents": { agents: [agent("still-check")] } });
-    const view = open();
-    await screen.findByRole("table");
-    expect(shown(view.container.querySelector(".lp-score .lp-rolling")!)).toBe("57.1");
-    expect(view.container.querySelector(".lp-pulse, .lp-track")).toBeNull();
-    expect(screen.queryByRole("button", { name: /the animation/ })).toBeNull();
-    expect(view.container.querySelectorAll(".lp-listed li")).toHaveLength(5);
-  });
-
-  test("each section marker links to its section without changing the address", () => {
-    hub();
-    const view = open();
-    const links = [...view.container.querySelectorAll<HTMLAnchorElement>(".lp-markers a")];
-    expect(links).toHaveLength(8);
-    for (const link of links) {
-      const section = document.getElementById(link.getAttribute("href")!.slice(1))!;
-      section.scrollIntoView = vi.fn();
-      fireEvent.click(link);
-      expect(section.scrollIntoView).toHaveBeenCalled();
-      expect(link.getAttribute("aria-current")).toBe("location");
-      expect(link.getAttribute("aria-label")).toBeTruthy();
-    }
-    expect(location.hash).toBe("");
   });
 });

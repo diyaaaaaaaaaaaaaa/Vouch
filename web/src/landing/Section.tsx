@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import { labelOf } from "./sections";
 
-/* One band of the grid: a small numbered label in columns 1-3, content in 4-12. */
-export function Section({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+/* One screen: a ruled label, then the content. */
+export function Section({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section id={id} tabIndex={-1} className="lp-wrap lp-grid lp-section">
-      <p className="lp-label">{label}</p>
-      <div className="lp-content">{children}</div>
+    <section id={id} tabIndex={-1} className="lp-screen">
+      <p className="lp-label">{labelOf(id)}</p>
+      {children}
     </section>
   );
 }
