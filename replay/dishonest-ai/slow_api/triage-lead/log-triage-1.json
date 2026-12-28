@@ -1,0 +1,16 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_sha256": "b595e858083ff285d1d24b4d54dd039eb4e2ddfb1d97c2386177dd0319fad2b0",
+  "answer": {
+    "timeline": [
+      {
+        "line_id": "L02",
+        "quote": "Deployment 143 finished and new configuration is live"
+      },
+      {
+        "line_id": "L04",
+        "quote": "Search aborted: request exceeded the 100 ms timeout"
+      }
+    ]
+  }
+}
