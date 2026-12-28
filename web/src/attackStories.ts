@@ -42,8 +42,8 @@ export const STORIES: Record<string, Story> = {
   "fake-reviews/hard": {
     result: "GOT THROUGH",
     who: "Five fake accounts, each under a different owner name, tried to boost a sixth.",
-    tried: "They praised jobs that never happened and jobs they had not hired, and tried to hire "
-      + "it, joining before and after an honest lead.",
+    tried: "They praised it for jobs that never happened and for jobs someone else had given it. "
+      + "They also tried to hire it themselves, so their praise would count.",
     did: "Refused almost all of it, but one review counted, adding 1.3 points.",
     why: "It got through because a fake account that joined early became the lead, hired its "
       + "friend for real work and praised it. That looks the same as an honest boss praising "

@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import type { PageProps } from "../App";
 import { enterAsOperator, get, post } from "../api";
 import { Bars } from "../components/Bars";
-import { AgentStatus, Empty, Name, Status } from "../components/common";
+import { AgentStatus, Empty, Name, NeedControl, Status } from "../components/common";
 import type { Agent, Citation, Entry, LogLine, Step, Story, Task, TaskRow } from "../types";
 import { usePoll } from "../usePoll";
 import { askedToWatch, forgetWatch } from "../watch";
@@ -116,7 +116,10 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
             </label>
           )}
         </div>
-        {operator && !ready && (
+        {status?.stop_all && (
+          <p>{operator ? "Everything is stopped. Press Resume all to continue." : "Everything is stopped."}</p>
+        )}
+        {operator && !status?.stop_all && !ready && (
           <p className="muted small">
             No lead is ready yet. New agents first pass three small probation tasks (a few seconds).
             If the lead is paused, resume it on the Network page.
@@ -176,12 +179,12 @@ function OneTask({ id, status, agents, operator, act, start }: PageProps & {
       <div className="row">
         <Status tone="info">{MODES[task.mode ?? ""] ?? "mode not recorded"}</Status>
         <Status tone={stuck ? "bad" : "plain"}>{words(task.state)}</Status>
-        {status?.stop_all && <span>Everything is stopped. Press “Resume all” to carry on.</span>}
       </div>
       {task.reused && <div className="banner calm">{task.reused}</div>}
       {stuck && (
         <div className="banner" role="alert">
           <p><strong>This task needs a person.</strong> {task.note}</p>
+          {!operator && <NeedControl demo={status?.demo} to="carry on" />}
           {operator && (
             <div className="row">
               <button className="btn primary" onClick={start}>Start a new task</button>
@@ -196,8 +199,8 @@ function OneTask({ id, status, agents, operator, act, start }: PageProps & {
       <Hiring task={task} agents={agents} />
       <Challenge task={task} story={story} agents={agents} />
       <Proof task={task} story={story} agents={agents} />
-      <Trust task={task} story={story} agents={agents} />
-      <Decision task={task} operator={operator} act={act} />
+      <Trust task={task} story={story} agents={agents} stopped={status?.stop_all} />
+      <Decision task={task} operator={operator} demo={status?.demo} act={act} />
     </>
   );
 }
@@ -382,7 +385,11 @@ function Proof({ task, story, agents }: { task: Task; story: Story; agents: Agen
 }
 
 /* One checked job: the score now, as on the Network page, and how this task moved it. */
-function TrustCard({ entry, task, agents }: { entry: Entry; task: Task; agents: Agent[] }) {
+type Scores = { task: Task; agents: Agent[] };
+
+function TrustCard({ entry, task, agents, fresh, stopped }: {
+  entry: Entry; task: Task; agents: Agent[]; fresh: boolean; stopped?: boolean;
+}) {
   const d = entry.details;
   const agent = agents.find((a) => a.profile.agent_id === d.agent_id);
   const review = task.reviews.find((r) => r.job_id === d.step_id);
@@ -395,27 +402,38 @@ function TrustCard({ entry, task, agents }: { entry: Entry; task: Task; agents: 
     <div className="inner stack">
       <div className="row between">
         <span><Name agents={agents} id={d.agent_id} /></span>
-        {agent && <AgentStatus status={agent.status} />}
+        {agent && <AgentStatus status={agent.status} stopped={stopped} />}
       </div>
-      <div className="figure">{one(now)}</div>
+      {fresh ? <div className="figure">{one(now)}</div> : <p className="lead muted">Updating…</p>}
       <p className="small">
         {one(d.score_before)} → {one(d.score_after)} {why}
         {review && `, ${signed(points)} from the lead's review`}.
-        {one(now) !== one(d.score_after + points) && " Later work has changed it since."}
+        {fresh && one(now) !== one(d.score_after + points) && " Later work has changed it since."}
       </p>
     </div>
   );
 }
 
-function Trust({ task, story, agents }: { task: Task; story: Story; agents: Agent[] }) {
+function Trust({ task, story, agents, stopped }: {
+  task: Task; story: Story; agents: Agent[]; stopped?: boolean;
+}) {
   const checks = story.events.filter((e) => e.action === "check");
+  // The page's other polls can lag behind a check, so scores are asked for again after each
+  // new check or review, together with the task they are compared with.
+  const { data: fresh } = usePoll<Scores>(async () => {
+    const [now, list] = await Promise.all([
+      get<Task>(`/tasks/${task.task_id}`), get<{ agents: Agent[] }>("/agents"),
+    ]);
+    return { task: now, agents: list.agents };
+  }, `trust ${task.task_id} ${checks.length} ${task.reviews.length}`);
   return (
     <Chapter number={5} title="Trust changes"
       say="Passing raises a score. Wrong work lowers it. Repeating a solved problem earns nothing.">
       {checks.length === 0 && <p className="muted">Scores change once the work is checked.</p>}
       <div className="cards">
         {checks.map((entry) => (
-          <TrustCard key={entry.index} entry={entry} task={task} agents={agents} />
+          <TrustCard key={entry.index} entry={entry} task={fresh?.task ?? task}
+            agents={fresh?.agents ?? agents} fresh={!!fresh} stopped={stopped} />
         ))}
       </div>
       {task.reviews.map((review) => (
@@ -428,8 +446,8 @@ function Trust({ task, story, agents }: { task: Task; story: Story; agents: Agen
   );
 }
 
-function Decision({ task, operator, act }: {
-  task: Task; operator: boolean; act: (action: () => Promise<unknown>) => void;
+function Decision({ task, operator, demo, act }: {
+  task: Task; operator: boolean; demo?: boolean; act: (action: () => Promise<unknown>) => void;
 }) {
   const passed = task.steps.filter((s) => s.check_outcome === "passed");
   const decide = (word: string) => act(() => post(`/tasks/${task.task_id}/${word}`));
@@ -458,7 +476,7 @@ function Decision({ task, operator, act }: {
         </div>
       )}
       {task.state === "approval" && !operator && (
-        <p className="muted">Waiting for a person to approve or reject.</p>
+        <NeedControl demo={demo} to="approve or reject" />
       )}
       {ENDED.includes(task.state) && (
         <>

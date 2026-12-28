@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
-import { AgentStatus, BackedBy, Confirm, Dialog, Empty, QuarantineNote, Status } from "../components/common";
+import { AgentStatus, BackedBy, Confirm, Dialog, Empty, NeedControl, QuarantineNote, Status } from "../components/common";
 import { Vouching } from "../components/Vouching";
 import type { Agent, Change } from "../types";
 import { usePoll } from "../usePoll";
@@ -14,7 +14,7 @@ export function Network({ status, agents, operator }: PageProps) {
     <>
       <div className="head">
         <h1>Every agent has an owner and <span className="hl">a record.</span></h1>
-        <p className="lead">Scores come only from work the network checked. New agents start at 25.</p>
+        <p className="lead">Scores come from checked work, plus small changes from reviews. New agents start at 25.</p>
       </div>
       {!status && <p className="muted">Waiting for the hub…</p>}
       {status && agents.length === 0 && (
@@ -24,31 +24,37 @@ export function Network({ status, agents, operator }: PageProps) {
       )}
       <div className="cards">
         {agents.map((agent) => (
-          <AgentCard key={agent.profile.agent_id} agent={agent}
+          <AgentCard key={agent.profile.agent_id} agent={agent} stopped={status?.stop_all}
             running={running(status, agent)}
             onOpen={() => setOpen(agent.profile.agent_id)} />
         ))}
       </div>
-      {selected && <Details agent={selected} running={running(status, selected)} agents={agents} operator={operator} onClose={() => setOpen("")} />}
-      {status && <Vouching operator={operator} />}
+      {selected && (
+        <Details agent={selected} running={running(status, selected)} agents={agents}
+          operator={operator} status={status} onClose={() => setOpen("")} />
+      )}
+      {status && <Vouching operator={operator} demo={status.demo} />}
     </>
   );
 }
 
-/* While everything is stopped, a connected agent is not running. */
+/* A connected agent that is paused or stopped is not running. */
 function running(status: PageProps["status"], agent: Agent) {
   if (!status?.online.includes(agent.profile.agent_id)) return "Not running.";
+  if (agent.paused_by) return "Paused.";
   return status.stop_all ? "Stopped." : "Running now.";
 }
 
-function AgentCard({ agent, running, onOpen }: { agent: Agent; running: string; onOpen: () => void }) {
+function AgentCard({ agent, running, stopped, onOpen }: {
+  agent: Agent; running: string; stopped?: boolean; onOpen: () => void;
+}) {
   const skills = Object.entries(agent.skills);
   const latest = agent.reviews_received[agent.reviews_received.length - 1];
   return (
     <article className="card stack">
       <div className="row between">
         <h3>{agent.profile.name}</h3>
-        <AgentStatus status={agent.status} />
+        <AgentStatus status={agent.status} stopped={stopped} />
       </div>
       <p className="small muted">
         Owner: {agent.owner_name}. {running}
@@ -71,8 +77,9 @@ function AgentCard({ agent, running, onOpen }: { agent: Agent; running: string; 
   );
 }
 
-function Details({ agent, running, agents, operator, onClose }: {
-  agent: Agent; running: string; agents: Agent[]; operator: boolean; onClose: () => void;
+function Details({ agent, running, agents, operator, status, onClose }: {
+  agent: Agent; running: string; agents: Agent[]; operator: boolean;
+  status: PageProps["status"]; onClose: () => void;
 }) {
   const id = agent.profile.agent_id;
   const { data } = usePoll(() => get<{ changes: Change[] }>(`/agents/${id}/history`), `history ${id}`);
@@ -94,7 +101,7 @@ function Details({ agent, running, agents, operator, onClose }: {
         <h2>{agent.profile.name}</h2>
         <button className="btn" onClick={onClose} autoFocus>Close</button>
       </div>
-      <div className="row"><AgentStatus status={agent.status} />
+      <div className="row"><AgentStatus status={agent.status} stopped={status?.stop_all} />
         {agent.paused_by && <span className="small">Paused by: {agent.paused_by}</span>}
       </div>
       {agent.status === "quarantined" && <QuarantineNote />}
@@ -113,7 +120,7 @@ function Details({ agent, running, agents, operator, onClose }: {
             <button className="btn stop" onClick={() => setAsking(true)}>✖ Revoke key</button>
           )}
         </div>
-      ) : <p className="small muted">Take control to pause or revoke.</p>}
+      ) : <NeedControl demo={status?.demo} to="pause or revoke" />}
       {problem && <p className="banner bad" role="alert">{problem}</p>}
       {asking && (
         <Confirm question={`Revoke ${agent.profile.name}'s key? It can never act again.`}

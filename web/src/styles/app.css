@@ -143,13 +143,19 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { border-bottom-color: var(--ink); font-size: 14px; }
 .scores td:last-child { white-space: nowrap; }
-.scores td:nth-child(2) { overflow-wrap: normal; } /* never break "Attacker" in two */
+.scores th, .scores td { overflow-wrap: break-word; } /* never break a short word in two */
 p[role="status"]:empty { position: absolute; } /* still announced, but leaves no gap */
 
 /* an attack as a plain story, and its closed technical steps */
 .story { display: grid; gap: 4px; margin: 0; }
 .story dt { font-weight: 700; }
 .story dd { margin: 0 0 8px; max-width: 70ch; }
+/* four columns with thin lines, as on the landing page */
+@media (min-width: 1024px) {
+  .story { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-block: 1px solid var(--line); }
+  .story > div { padding: 16px; border-left: 1px solid var(--line); }
+  .story > div:first-child { border-left: 0; padding-left: 0; }
+}
 details.stack > :not(summary) { margin-top: 16px; }
 
 /* log: a search box and one table */

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { get, post } from "../api";
 import type { AttackState } from "../types";
 import { usePoll } from "../usePoll";
+import { NeedControl } from "./common";
 import { Playback } from "./Playback";
 
 const NEWCOMERS = [
@@ -10,7 +11,7 @@ const NEWCOMERS = [
 ];
 
 /* A scripted demonstration, run by the same runner as the attacks. */
-export function Vouching({ operator }: { operator: boolean }) {
+export function Vouching({ operator, demo }: { operator: boolean; demo: boolean }) {
   const [problem, setProblem] = useState("");
   const { data } = usePoll(() => get<AttackState>("/attacks"), "attacks");
   const running = data?.running;
@@ -31,6 +32,7 @@ export function Vouching({ operator }: { operator: boolean }) {
           agents, not AI, on a throwaway network.
         </p>
       </div>
+      {!operator && <NeedControl demo={demo} to="run a demonstration" />}
       {problem && <div className="banner bad" role="alert">{problem}</div>}
       {data?.error && <div className="banner bad">{data.error}</div>}
       {running?.attack === "vouching" && (

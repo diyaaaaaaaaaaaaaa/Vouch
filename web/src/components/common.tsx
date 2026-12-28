@@ -18,8 +18,20 @@ const AGENT_TONES: Record<string, Tone> = {
   active: "good", probation: "info", paused: "warn", quarantined: "bad", revoked: "bad",
 };
 
-export function AgentStatus({ status }: { status: string }) {
+/* While everything is stopped, no agent should look ready to work. */
+export function AgentStatus({ status, stopped }: { status: string; stopped?: boolean }) {
+  if (stopped && status === "active") return <Status tone="plain">stopped</Status>;
   return <Status tone={AGENT_TONES[status] ?? "plain"}>{status}</Status>;
+}
+
+/* Why a control is missing for someone who has not taken control. */
+export function NeedControl({ demo, to }: { demo?: boolean; to: string }) {
+  return (
+    <p className="muted small">
+      {demo ? `Press Take control to ${to}. Refreshing the page signs you out.`
+        : "This is a read-only view."}
+    </p>
+  );
 }
 
 export function QuarantineNote() {

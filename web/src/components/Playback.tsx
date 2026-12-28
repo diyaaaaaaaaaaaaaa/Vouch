@@ -25,10 +25,10 @@ export function Playback({ report }: { report: AttackReport }) {
       <div className="row"><h2>Your latest run</h2>{report.result && <Result result={report.result} />}</div>
       {story && story.result === report.result ? (
         <dl className="story">
-          <dt>Who</dt><dd>{story.who}</dd>
-          <dt>What they tried</dt><dd>{story.tried}</dd>
-          <dt>What Vouch did</dt><dd>{story.did}</dd>
-          <dt>Why</dt><dd>{story.why}</dd>
+          <div><dt>Who</dt><dd>{story.who}</dd></div>
+          <div><dt>What they tried</dt><dd>{story.tried}</dd></div>
+          <div><dt>What Vouch did</dt><dd>{story.did}</dd></div>
+          <div><dt>Why</dt><dd>{story.why}</dd></div>
         </dl>
       ) : <p className="lead">{report.summary ?? report.reason}</p>}
       <Scores report={report} />

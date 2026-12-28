@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
 import { ATTACKS, AttackTabs, LEVELS, Result, TESTED } from "../components/attacks";
-import { Status } from "../components/common";
+import { NeedControl, Status } from "../components/common";
 import { Playback } from "../components/Playback";
 import type { AttackState } from "../types";
 import { usePoll } from "../usePoll";
@@ -46,9 +46,7 @@ export function AttackLab({ operator, status }: PageProps) {
             {running ? "Running…" : "Run this attack"}
           </button>
         ) : (
-          <span className="muted small">
-            {status?.demo ? "Take control to run an attack." : "This is a read-only view."}
-          </span>
+          <NeedControl demo={status?.demo} to="run an attack" />
         )}
       </div>
       {problem && <div className="banner bad" role="alert">{problem}</div>}
@@ -60,8 +58,9 @@ export function AttackLab({ operator, status }: PageProps) {
       )}
       {report ? <Playback key={`${attack}/${level}/${report.finished_ms}`} report={report} /> : (
         <section className="panel stack">
-          <div className="row"><h2>Our tested result</h2><Result result={TESTED[attack][level]} /></div>
-          <p>{ATTACKS.find((a) => a.id === attack)!.say} Run it to see what happens.</p>
+          <p>{ATTACKS.find((a) => a.id === attack)!.say}</p>
+          <div className="row"><h2>When we tested it:</h2><Result result={TESTED[attack][level]} /></div>
+          <p>Run it yourself to check.</p>
         </section>
       )}
     </>

@@ -60,7 +60,7 @@ describe("an empty hub", () => {
     "": /No agents connected yet/,
     network: /No agents yet/,
     task: /No task yet/,
-    attacks: /Run it to see what happens/,
+    attacks: /Run it yourself to check/,
     log: /The log is empty/,
   };
   test.each(PAGES)("page '%s' says what to do next", async (page) => {
@@ -211,7 +211,49 @@ test("a stopped network shows agents as stopped and keeps their status", async (
   open("network");
   expect(await screen.findByText(/Stopped\./)).toBeTruthy();
   expect(screen.queryByText(/Running now/)).toBeNull();
-  expect(screen.getByText("active")).toBeTruthy();
+  expect(screen.getByText("stopped")).toBeTruthy();
+  expect(screen.queryByText("active")).toBeNull();
+});
+
+test("a paused agent says so and keeps its badge while everything is stopped", async () => {
+  hub({
+    "/status": { mode: "replay", stop_all: true, demo: true, online: ["did:key:cause-finder"] },
+    "/agents": { agents: [agent("cause-finder", "paused")] },
+  });
+  open("network");
+  expect(await screen.findByText(/Paused\./)).toBeTruthy();
+  expect(screen.getByText("paused")).toBeTruthy();
+  expect(screen.queryByText("stopped")).toBeNull();
+});
+
+test("a visitor is told how to get the controls", async () => {
+  hub();
+  open("attacks");
+  expect(await screen.findByText(
+    "Press Take control to run an attack. Refreshing the page signs you out.")).toBeTruthy();
+});
+
+test("a stopped network tells the operator how to continue", async () => {
+  hub({ "/status": { mode: "replay", stop_all: true, demo: true, online: [] } });
+  await enterAsOperator();
+  open("task");
+  expect(await screen.findByText("Everything is stopped. Press Resume all to continue.")).toBeTruthy();
+  expect(screen.queryByText(/No lead is ready yet/)).toBeNull();
+});
+
+test("a score still loading says so, and then shows the fresh one", async () => {
+  const before = agent("cause-finder");
+  const after = { ...before, skills: { "root-cause": { ...before.skills["root-cause"], score: 62.5 } } };
+  const task = taskIn("approval");
+  const check = { index: 1, time_ms: 0, actor: "hub", action: "check", reason: "", text: "",
+    details: { agent_id: "did:key:cause-finder", step_id: "s1", outcome: "passed", counted: true,
+      job: ["s1", "did:key:cause-finder", "root-cause"], score_before: 57.1, score_after: 62.5 } };
+  hub({ ...task, "/agents": { agents: [after] },
+    "/tasks/t1/story": { ...task["/tasks/t1/story"], events: [check] } });
+  open("task");
+  expect(await screen.findByText("Updating…")).toBeTruthy();
+  expect(await screen.findByText("62.5")).toBeTruthy();
+  expect(screen.queryByText(/Later work/)).toBeNull();
 });
 
 test("the alerts panel closes when the page changes", async () => {
@@ -274,7 +316,7 @@ test("vouching is on the Network page and the Attack Lab holds only attacks", as
   const calls = hub();
   await enterAsOperator();
   const lab = open("attacks");
-  await screen.findByText(/Run it to see what happens/);
+  await screen.findByText(/Run it yourself to check/);
   expect(screen.queryByText(/newcomer|dishonest AI/i)).toBeNull();
   lab.unmount();
   open("network");

@@ -11,7 +11,7 @@ built. The attackers, and the scripted workers, are **scripted, not AI**.
 
 ## Quick start: the dashboard
 
-Needs Python 3.13. No Node, no API key.
+Needs [Python 3.13](https://www.python.org/downloads/). No Node, no API key.
 
 Windows (PowerShell):
 
@@ -358,6 +358,8 @@ The five that matter most:
 The rest:
 
 - **Any program on this computer can be test operator** in a dashboard.
+- **Paused reviewers.** While an agent is paused, the reviews it gave do not count, so
+  agents it reviewed can drop slightly (or rise, after a low review) until it is resumed.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
   operator's permission by making another test owner.
 - **Reading is open.** Anyone on this computer can read tasks and the log. Past check
