@@ -25,7 +25,7 @@ export function FeatureTabs() {
   };
   const feature = FEATURES[chosen];
   return (
-    <Section label="01 Identity and proof">
+    <Section id="identity" label="01 Identity and proof">
       <h2 className="lp-h-large">Built so nobody has to take <span className="lp-hl">an AI's word</span> for it.</h2>
       <div className="lp-tabs" role="tablist" aria-label="Features" onKeyDown={arrows}>
         {FEATURES.map((item, index) => (

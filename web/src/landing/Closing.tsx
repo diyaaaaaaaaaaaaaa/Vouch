@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 
 export function Closing() {
   return (
-    <section className="lp-closing">
+    <section id="test" tabIndex={-1} className="lp-closing">
       <div className="lp-wrap lp-grid">
         <div className="lp-content">
           <h2>Don't trust it.</h2>

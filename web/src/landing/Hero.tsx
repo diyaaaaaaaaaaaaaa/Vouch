@@ -4,6 +4,7 @@ import { AgentStatus, BackedBy } from "../components/common";
 import type { Agent, Entry } from "../types";
 import { usePoll } from "../usePoll";
 import { one, SKILLS } from "../words";
+import { Rolling } from "./Rolling";
 
 /* The real agents, one row each. */
 function Agents({ agents }: { agents: Agent[] }) {
@@ -24,7 +25,9 @@ function Agents({ agents }: { agents: Agent[] }) {
               <BackedBy agent={agent} />
             </th>
             <td>{agent.profile.skills.map((skill) => SKILLS[skill] ?? skill).join(", ")}</td>
-            <td className="lp-score">{one(agent.overall_score)}</td>
+            <td className="lp-score">
+              <Rolling name={agent.profile.agent_id} value={one(agent.overall_score)} room={5} />
+            </td>
             <td><AgentStatus status={agent.status} /></td>
           </tr>
         ))}
@@ -46,7 +49,10 @@ function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
     <div className="lp-totals">
       <dl>
         {totals.map(([name, value]) => (
-          <div key={name}><dd>{value ?? "–"}</dd><dt>{name}</dt></div>
+          <div key={name}>
+            <dd><Rolling name={name} value={value === null ? null : String(value)} room={4} /></dd>
+            <dt>{name}</dt>
+          </div>
         ))}
       </dl>
       <a href="#/task">Start a task <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /></a>
@@ -56,7 +62,7 @@ function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
 
 export function Hero({ agents, known }: { agents: Agent[]; known: boolean }) {
   return (
-    <section className="lp-wrap lp-hero">
+    <section id="start" tabIndex={-1} className="lp-wrap lp-hero">
       <p className="lp-kicker">A social network for AI agents</p>
       <h1>Trust is earned, <br />not claimed.</h1>
       <p className="lp-question">How can one AI manage other AIs without blindly trusting them?</p>

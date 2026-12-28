@@ -44,6 +44,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/* What a screen reader hears, and what the rolled digits end on. */
+const finals = (view: ReturnType<typeof open>, inside: string) =>
+  [...view.container.querySelectorAll(`${inside} .lp-rolling .lp-sr`)].map((e) => e.textContent);
+const shown = (number: Element) => [...number.querySelector("[aria-hidden]")!.children]
+  .map((part) => part.matches(".lp-digit")
+    ? String(-parseInt((part.firstChild as HTMLElement).style.transform.replace("translateY(", "")) / 10 + 0)
+    : part.textContent)
+  .join("");
+
+const lessMovement = () => vi.stubGlobal("matchMedia", (query: string) => ({
+  matches: query.includes("reduced-motion"), addEventListener() {}, removeEventListener() {},
+}));
+
 describe("the landing page", () => {
   test("with an empty hub every section says something true", async () => {
     hub();
@@ -59,8 +72,7 @@ describe("the landing page", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("no connection"); }));
     const view = open();
     expect(await screen.findByText(/The hub is not answering/)).toBeTruthy();
-    const totals = [...view.container.querySelectorAll(".lp-totals dd")].map((d) => d.textContent);
-    expect(totals).toEqual(["–", "–", "–"]);
+    expect(finals(view, ".lp-totals")).toEqual(["–", "–", "–"]);
   });
 
   test("real totals, and a later good result does not hide a bad one", async () => {
@@ -74,9 +86,7 @@ describe("the landing page", () => {
     });
     const view = open();
     expect(await screen.findByText("1 of 2 levels run got through")).toBeTruthy();
-    await vi.waitFor(() => expect(
-      [...view.container.querySelectorAll(".lp-totals dd")].map((d) => d.textContent),
-    ).toEqual(["1", "2", "3"]));
+    await vi.waitFor(() => expect(finals(view, ".lp-totals")).toEqual(["1", "2", "3"]));
   });
 
   test("very long names are clamped in their rows and shown once", async () => {
@@ -107,7 +117,7 @@ describe("the landing page", () => {
   test("in-page links leave the address alone, and the tabs work by keyboard", async () => {
     hub();
     open();
-    fireEvent.click(screen.getByRole("link", { name: "Known gaps" }));
+    fireEvent.click(screen.getAllByRole("link", { name: "Known gaps" })[0]); // the navbar one
     expect(location.hash).toBe("");
     const first = screen.getByRole("tab", { name: "Identity" });
     fireEvent.keyDown(first, { key: "ArrowRight" });
@@ -124,8 +134,57 @@ describe("the landing page", () => {
       "05 Attacks", "06 Reviews", "07 Known gaps"]);
   });
 
-  test("nothing moves, glows or is rounded", () => {
-    expect(css).not.toMatch(/animation|@keyframes|transition|(?<!text-)transform:|gradient|shadow|blur|text-align: center/);
+  test("flat and square: no gradients, glows, shadows or rounded corners", () => {
+    expect(css).not.toMatch(/gradient|shadow|blur|text-align: center/);
     expect([...css.matchAll(/border-radius: ([^;]+);/g)].filter((m) => m[1] !== "0")).toEqual([]);
+  });
+
+  test("the ring can be paused and played", async () => {
+    hub({ "/agents": { agents: [agent("cause-finder"), agent("cause-rival")] } });
+    const view = open();
+    const button = await screen.findByRole("button", { name: "Pause the ring" });
+    const stage = view.container.querySelector(".lp-stage")!;
+    expect(stage.getAttribute("data-turning")).toBe("true");
+    fireEvent.click(button);
+    expect(stage.getAttribute("data-turning")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Play the ring" }));
+    expect(stage.getAttribute("data-turning")).toBe("true");
+    expect(screen.getByRole("list", { name: "Agents on the network" }).children).toHaveLength(2);
+  });
+
+  test("scores and counts roll to their real values", async () => {
+    hub({ "/agents": { agents: [agent("roll-check")] } });
+    const view = open();
+    await screen.findByRole("table");
+    const score = view.container.querySelector(".lp-score .lp-rolling")!;
+    expect(finals(view, ".lp-score")).toEqual(["57.1"]);
+    await vi.waitFor(() => expect(shown(score)).toBe("57.1"));
+  });
+
+  test("with reduced motion nothing turns or rolls, and every value is final", async () => {
+    lessMovement();
+    hub({ "/agents": { agents: [agent("still-check")] } });
+    const view = open();
+    await screen.findByRole("table");
+    expect(shown(view.container.querySelector(".lp-score .lp-rolling")!)).toBe("57.1");
+    expect(view.container.querySelector(".lp-stage")).toBeNull();
+    expect(screen.queryByRole("button", { name: /the ring/ })).toBeNull();
+    expect(view.container.querySelectorAll(".lp-still .lp-card")).toHaveLength(1);
+  });
+
+  test("each section marker links to its section without changing the address", () => {
+    hub();
+    const view = open();
+    const links = [...view.container.querySelectorAll<HTMLAnchorElement>(".lp-markers a")];
+    expect(links).toHaveLength(9);
+    for (const link of links) {
+      const section = document.getElementById(link.getAttribute("href")!.slice(1))!;
+      section.scrollIntoView = vi.fn();
+      fireEvent.click(link);
+      expect(section.scrollIntoView).toHaveBeenCalled();
+      expect(link.getAttribute("aria-current")).toBe("location");
+      expect(link.getAttribute("aria-label")).toBeTruthy();
+    }
+    expect(location.hash).toBe("");
   });
 });

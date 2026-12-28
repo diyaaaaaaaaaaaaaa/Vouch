@@ -19,7 +19,7 @@ export function Showcase() {
     if (list && panel) list.scrollBy?.({ left: by * (panel.offsetWidth + 24) });
   };
   return (
-    <Section label="04 One task">
+    <Section id="task" label="04 One task">
       <h2 className="lp-h-section">Watch one problem <span className="lp-hl">get solved.</span></h2>
       <ul ref={row} className="lp-panels" tabIndex={0} aria-label="Steps of one task, scroll sideways">
         {PANELS.map((panel) => (

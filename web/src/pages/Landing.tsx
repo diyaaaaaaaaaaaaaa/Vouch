@@ -4,7 +4,8 @@ import { Faq } from "../landing/Faq";
 import { FeatureTabs } from "../landing/FeatureTabs";
 import { Footer } from "../landing/Footer";
 import { Hero } from "../landing/Hero";
-import { HubDiagram } from "../landing/HubDiagram";
+import { HubRing } from "../landing/HubRing";
+import { Markers } from "../landing/Markers";
 import { Navbar } from "../landing/Navbar";
 import { Reviews } from "../landing/Reviews";
 import { Showcase } from "../landing/Showcase";
@@ -21,13 +22,14 @@ export function Landing(props: PageProps) {
       <Hero agents={agents} known={status !== null} />
       <FeatureTabs />
       <Steps />
-      <HubDiagram agents={agents} />
+      <HubRing agents={agents} />
       <Showcase />
       <Tiles />
       <Reviews agents={agents} status={status} />
       <Closing />
       <Faq />
       <Footer />
+      <Markers />
     </div>
   );
 }

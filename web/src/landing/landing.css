@@ -79,10 +79,23 @@ body:has(.lp) #root > .wrap ~ main .lp-hero { padding-top: 24px; }
 .lp-none { margin-top: 24px; padding-block: 24px; border-block: 1px solid var(--lp-line); }
 .lp-totals { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: center; }
 .lp-totals dl { grid-column: 1 / 10; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; margin: 0; }
-.lp-totals dl div { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
 .lp-totals dd { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--lp-ink); }
 .lp-totals a { grid-column: 10 / 13; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--lp-deep); text-decoration: none; }
 .lp-totals a:hover { color: var(--lp-ink); }
+
+/* rolling numbers */
+.lp-rolling { display: inline-block; position: relative; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lp-rolling > [aria-hidden] { display: flex; height: 1lh; overflow: hidden; }
+.lp-digit { width: 0.6em; display: grid; justify-content: center; align-content: start; }
+.lp-digit > span { display: block; transition: transform 0.8s ease-out; }
+.lp-digit i { display: block; height: 1lh; font-style: normal; }
+
+/* section markers: they sit in the page margin, so they cover nothing */
+.lp-markers { position: fixed; right: 2px; top: 50%; translate: 0 -50%; z-index: 14; display: grid; }
+.lp-markers a { display: grid; place-items: center; width: 12px; height: 20px; }
+.lp-markers a::before { content: ""; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid var(--lp-ink); background: var(--lp-page); }
+.lp-markers a:hover::before { background: var(--lp-blue); }
+.lp-markers a[aria-current]::before { background: var(--lp-ink); }
 
 /* feature tabs */
 .lp-tabs { display: flex; gap: 32px; border-bottom: 1px solid var(--lp-line); }
@@ -109,16 +122,27 @@ body:has(.lp) #root > .wrap ~ main .lp-hero { padding-top: 24px; }
 .lp-result .status { white-space: normal; }
 .lp-tile-link { font-size: 14px; text-decoration: underline; }
 
-/* hub diagram: a square, a stub, a trunk and one line per agent */
-.lp-diagram { display: flex; align-items: center; }
-.lp-hub { flex: none; display: grid; place-items: center; width: 144px; height: 144px; background: var(--lp-blue); color: var(--lp-card); font-size: 26px; font-weight: 800; }
-.lp-diagram ul, .lp-nobody { position: relative; min-width: 0; margin-left: 48px; }
-.lp-diagram ul::before { content: ""; position: absolute; left: -48px; top: 50%; width: 48px; border-top: 1px solid var(--lp-ink); }
-.lp-diagram li { position: relative; display: flex; align-items: center; min-height: 48px; padding-left: 72px; font-weight: 700; color: var(--lp-strong); }
-.lp-diagram li::before { content: ""; position: absolute; left: 0; top: 50%; width: 56px; border-top: 1px solid var(--lp-ink); }
-.lp-diagram li::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--lp-ink); }
-.lp-diagram li:first-child::after { top: 50%; }
-.lp-diagram li:last-child::after { bottom: 50%; }
+/* hub ring: a 3D ring of cards round a still hub */
+.lp-hubview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+.lp-stage { justify-self: stretch; height: 380px; perspective: 1000px; perspective-origin: 50% 130px; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; }
+.lp-stage:active { cursor: grabbing; }
+.lp-ring { position: relative; height: 100%; transform-style: preserve-3d; }
+.lp-hub { display: grid; place-items: center; width: 144px; height: 144px; background: var(--lp-blue); color: var(--lp-card); font-size: 26px; font-weight: 800; }
+.lp-ring .lp-hub { position: absolute; left: 50%; top: 58px; margin-left: -72px; }
+.lp-card { --fill: var(--lp-blue); --ink: var(--lp-card); width: 144px; height: 120px; color: var(--ink); }
+.lp-card-amber { --fill: var(--lp-amber); --ink: var(--lp-ink); }
+.lp-ring .lp-card { position: absolute; left: 50%; top: 70px; margin-left: -72px; transform-style: preserve-3d; }
+.lp-face { display: grid; grid-template-rows: auto 1fr auto; width: 100%; height: 100%; padding: 12px; background: var(--fill); overflow: hidden; }
+.lp-face strong { font-size: 16px; line-height: 20px; }
+.lp-job { font-size: 12px; line-height: 16px; overflow: hidden; }
+.lp-face b { font-size: 32px; line-height: 36px; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+/* paler means mixed with the page colour: still flat and solid */
+.lp-ring .lp-face { position: absolute; inset: 0; backface-visibility: hidden; background: color-mix(in srgb, var(--fill) var(--near, 100%), var(--lp-page)); }
+.lp-ring .lp-back { transform: rotateY(180deg); }
+.lp-still { display: flex; flex-wrap: wrap; gap: 16px; align-items: start; justify-self: stretch; }
+.lp-still .lp-back { display: none; }
+.lp-square { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--lp-ink); background: none; color: var(--lp-ink); cursor: pointer; }
+.lp-square:hover { background: var(--lp-ink); color: var(--lp-card); }
 
 /* showcase */
 .lp-panels { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px; margin: -4px; }
@@ -164,6 +188,9 @@ body:has(.lp) #root > .wrap ~ main .lp-hero { padding-top: 24px; }
 .lp-legal { width: min(1200px, 100% - 32px); margin: 48px auto 0; font-size: 14px; line-height: 22px; }
 
 /* narrower screens */
+@media (max-width: 1099px) {
+  .lp-markers { display: none; }
+}
 @media (max-width: 1100px) {
   .lp h1 { font-size: 72px; }
   .lp-nav .lp-wordmark { width: auto; }
@@ -182,6 +209,9 @@ body:has(.lp) #root > .wrap ~ main .lp-hero { padding-top: 24px; }
   .lp-label { margin-bottom: 24px; }
   .lp-reviews { grid-template-columns: minmax(0, 1fr); }
   .lp-footer-cols > * { grid-column: span 6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-digit > span { transition: none; }
 }
 @media (max-width: 600px) {
   .lp { --lp-section: 56px; }
@@ -202,14 +232,17 @@ body:has(.lp) #root > .wrap ~ main .lp-hero { padding-top: 24px; }
   .lp-agents thead th:nth-child(2) { width: 29%; }
   .lp-agents thead th:nth-child(3) { width: 19%; }
   .lp-totals dl, .lp-totals a { grid-column: 1 / -1; }
-  .lp-totals dd { width: 100%; }
   .lp-totals a { margin-top: 16px; }
   .lp-columns { grid-template-columns: minmax(0, 1fr); }
   .lp-columns > li { border-left: 0; padding-inline: 0; }
   .lp-columns > li + li { border-top: 1px solid var(--lp-line); }
-  .lp-hub { width: 88px; height: 88px; font-size: 20px; }
-  .lp-diagram ul, .lp-nobody { margin-left: 24px; }
-  .lp-diagram ul::before { left: -24px; width: 24px; }
-  .lp-diagram li { padding-left: 40px; }
-  .lp-diagram li::before { width: 32px; }
+  .lp-stage { height: 360px; }
+  .lp-hub { width: 96px; height: 96px; font-size: 20px; }
+  .lp-ring .lp-hub { margin-left: -48px; top: 82px; }
+  .lp-card { width: 108px; height: 112px; }
+  .lp-ring .lp-card { margin-left: -54px; top: 74px; }
+  .lp-face { padding: 8px; }
+  .lp-face strong { font-size: 13px; line-height: 16px; }
+  .lp-job { font-size: 11px; line-height: 14px; }
+  .lp-face b { font-size: 24px; line-height: 28px; }
 }
