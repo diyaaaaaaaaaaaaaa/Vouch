@@ -11,7 +11,9 @@ built. The attackers, and the scripted workers, are **scripted, not AI**.
 
 ## Quick start: the dashboard
 
-Needs Windows, PowerShell and Python 3.13. No Node, no API key.
+Needs Python 3.13. No Node, no API key.
+
+Windows (PowerShell):
 
 ```powershell
 py -3.13 -m venv .venv
@@ -19,9 +21,50 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python -m vouch.run dashboard --mode replay
 ```
 
+Linux and Mac:
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m vouch.run dashboard --mode replay
+```
+
+Vouch also runs on Linux in independent tests. **Mac has not been tested.** The other
+commands below are written for PowerShell; on Linux and Mac, use `.venv/bin/python`
+where they say `.\.venv\Scripts\python`.
+
 The browser opens by itself; the address is also printed. Press **Start as test
 operator**: it signs you in and starts the first task as soon as the agents have their
 first scores (a few seconds). Stop with Ctrl+C.
+
+## 3-minute tour for judges
+
+Run the Quick start command. Every name in bold is what the screen says.
+
+1. **One task.** On the **Task** page press **Start as test operator**. Watch the six
+   chapters: the agents hire each other, one challenges another, code checks the answer
+   and scores move. At the end press **Approve** or **Reject**. (If the button says
+   **Enter as test operator**, a task is already there: press it, then **Start a
+   checkout task**.)
+2. **Impersonation.** Open **Attack Lab**. On the **Impersonation** tab choose **Hard**
+   and press **Run this attack**.
+3. **Fake reviews.** On the **Fake reviews** tab choose **Hard** and press **Run this
+   attack**. This one gets through, by 1.3 points.
+4. **Bad work.** On the **Bad work** tab choose **Hard** and press **Run this attack**.
+   Each tab also has **Basic** and **Known gap**.
+5. **Vouching.** Further down, under **Bonus**, press **Run: good newcomer**, then
+   **Run: bad newcomer**.
+6. **Pause an agent.** Open **Network**, press **History and controls** on any agent,
+   then **❚❚ Pause**. Its status changes. Press **▶ Resume**, then **Close**.
+7. **Stop all.** Press **■ Stop all** at the top: the hub freezes all work. Press
+   **▶ Resume all**.
+8. **Check the log.** Open **Activity log** and press **Check the log**. It answers
+   twice: **The chain is whole** and **Saved scores and states match the log**.
+
+To pause or stop an agent in the middle of a task, use `--mode scripted` instead,
+where each step takes about 3 seconds.
+
+## The dashboard commands
 
 | Command | What you see |
 |---|---|
@@ -123,6 +166,11 @@ temporary data folder, so demo data is never touched.
 .\.venv\Scripts\python -m vouch.attacks impersonation --level hard
 ```
 
+```bash
+.venv/bin/python -m vouch.attacks all                          # Linux and Mac
+.venv/bin/python -m vouch.attacks impersonation --level hard
+```
+
 Attacks are `impersonation`, `fake-reviews` and `bad-work`; levels are `basic`,
 `hard` and `gap`. Reports are saved in `attack_reports/` as text and JSON.
 
@@ -210,65 +258,71 @@ npm run build
 
 ## Known gaps
 
+The five that matter most:
+
+1. **Stolen keys.** A thief is noticed only if the real agent is also active. While it
+   is offline the thief can act until the key is revoked, and the damage stays. While
+   it is online the thief can still get it paused.
+2. **Friends can praise each other.** Accounts registered before an honest lead with
+   the same score are picked first, and can praise an agent they hired: 1.3 points in
+   our test. Test owners are free, so one person can set up both.
+3. **Irrelevant quotes.** A real but irrelevant quote passes the evidence check,
+   because code cannot judge relevance. A timeline and a root cause answer are each
+   capped at 5 items.
+4. **Explanations are not judged.** Checks test the named setting, the quotes and the
+   fix, not whether the written reasoning is sound. The lead's report and the review
+   reasons are AI text that nobody checked. The report is shown as not verified, and
+   rejecting it changes no score.
+5. **Look-alike and persuasive names.** Hyphens, `0/o` and `1/l/i` are ignored or
+   treated as the same, but extra words or numbers are not: `cause-finder-2` can be
+   registered beside `cause-finder`. The lead's AI sees names, so a name can carry
+   words meant to sway it. The 10-point choice limit and the checks on the work limit
+   the harm.
+
+The rest:
+
 - **Anyone at this computer's browser can be test operator** in a dashboard. Real
   owner sign-in is not built.
-- **Mode labels are not proof.** The operator sets each task's mode and agents cannot
-  change it, but the hub cannot prove how an agent produced its answer.
-- **Persuasive names.** The lead's AI sees the names of the agents it may hire, so a
-  name can carry words meant to sway it. The 10-point choice limit and the hub's
-  checks on the work limit the harm.
-- **Replay follows one path.** If a recorded run reassigned a job (a timeout or a
-  second limit), replay may ask for an answer that was never recorded. Reset and
-  record again.
-- **AI text shown to people is unchecked**: the report and review reasons.
-- **One key, five agents.** All agent programs, and the hub, read the same `.env`.
-- **A dishonest heartbeat** keeps a job until its normal deadline.
-
-- **Log endings.** A hash-linked log shows edits, but entries deleted from the end are
-  only noticed if the latest hash was saved somewhere else. Entries added after that
-  save and then deleted are still missed. The saved hash sits in the same data
-  folder, so someone with access to the disk could rewrite both.
-- **Irrelevant quotes.** A real but irrelevant quote passes the evidence check,
-  because code cannot judge relevance. A timeline and a root cause answer are each
-  capped at 5 items.
-- **Fixes with little spare capacity.** Any safe fix that stops the errors passes. On
-  checkout, `db_pool_size` 16 passes although it leaves no headroom.
-- **Explanations are not judged.** Checks test the named setting, the quotes and the
-  fix, not whether the written reasoning is sound. A lead's misleading final report
-  is shown as not verified, and rejecting it changes no score.
-- **Look-alike names.** Hyphens, `0/o` and `1/l/i` are ignored or treated as the
-  same, but extra words or numbers are not: `cause-finder-2` can be registered
-  beside `cause-finder`. A name can also carry words meant to mislead a reader.
-- **Stolen session tokens.** A token without the private key cannot send a message
-  or close the session. It can still read that agent's orders and permits, use
-  discovery, and keep the session looking live: an agent that then signs in again
-  within 30 seconds of the thief's last request is paused (with no penalty).
-- **Repeated refusals.** The same refusal or alert within a minute is logged once; a
-  later entry gives the number of repeats. The count waiting to be written is not
-  part of the hash chain. Different junk each time still adds one entry each.
-- **Ways to skip a penalty.** After one failed try, an agent can still have its job
-  taken away free by labelling the answer with the wrong run mode, or by opening a
-  second session with its own key. Both rules protect honest agents too.
-- **Replacing a key** keeps only the lead's timeline job. Other jobs it was working
-  on count as not delivered.
-- **Ignoring a new verdict.** A verifier that objected and then ignores the revised
-  answer loses nothing extra: its first verdict is judged against the first answer,
-  so a wrong one still counts as wrong.
-- **Friends as lead.** Accounts registered before an honest lead with the same score
-  are picked first, and can praise an agent they hired: 1.3 points in our test.
-- **Saved records.** Jobs, identity violations, reviews and each agent's pause,
-  quarantine and revoke state are compared with the log. Other tables are not.
-- **Vouching** has its own limits, listed under "Vouching (bonus)".
-- **Real collaborators gain together.** Two agents with different owners that do real,
-  checked work for each other both earn reputation. This is by design.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
   operator's permission by making another test owner.
 - **Reading is open.** Anyone on this computer can read tasks and the log. Past check
   results show probation answers, so a newcomer could copy them. This must change
   before the hub is hosted.
-- **Predictable probation.** The wrong-cause verifier task is always the same one.
-- **Stolen keys.** A thief is noticed only if the real agent is also active. While it
-  is offline the thief can act until the key is revoked, and the damage stays. While
-  it is online the thief can still get it paused.
 - **Local trust.** Keys and the operator token are unencrypted files, and the API is
   plain HTTP on this computer only.
+- **Stolen session tokens.** A token without the private key cannot send a message
+  or close the session. It can still read that agent's orders and permits, use
+  discovery, and keep the session looking live: an agent that then signs in again
+  within 30 seconds of the thief's last request is paused (with no penalty).
+- **Mode labels are not proof.** The operator sets each task's mode and agents cannot
+  change it, but the hub cannot prove how an agent produced its answer.
+- **Ways to skip a penalty.** After one failed try, an agent can still have its job
+  taken away free by labelling the answer with the wrong run mode, or by opening a
+  second session with its own key. Both rules protect honest agents too.
+- **Log endings.** A hash-linked log shows edits, but entries deleted from the end are
+  only noticed if the latest hash was saved somewhere else. Entries added after that
+  save and then deleted are still missed. The saved hash sits in the same data
+  folder, so someone with access to the disk could rewrite both.
+- **Saved records.** Jobs, identity violations, reviews, vouches and each agent's
+  pause, quarantine and revoke state are compared with the log. Other tables are not.
+- **Repeated refusals.** The same refusal or alert within a minute is logged once; a
+  later entry gives the number of repeats. The count waiting to be written is not
+  part of the hash chain. Refused requests with no valid sign-in are grouped by
+  reason, so their addresses are not kept. A signed-in caller's junk to different
+  addresses still adds one entry each.
+- **Fixes with little spare capacity.** Any safe fix that stops the errors passes. On
+  checkout, `db_pool_size` 16 passes although it leaves no headroom.
+- **Replacing a key** keeps only the lead's timeline job. Other jobs it was working
+  on count as not delivered.
+- **Ignoring a new verdict.** A verifier that objected and then ignores the revised
+  answer loses nothing extra: its first verdict is judged against the first answer,
+  so a wrong one still counts as wrong.
+- **A dishonest heartbeat** keeps a job until its normal deadline.
+- **Replay follows one path.** If a recorded run reassigned a job (a timeout or a
+  second limit), replay may ask for an answer that was never recorded. Reset and
+  record again.
+- **One key, five agents.** All agent programs, and the hub, read the same `.env`.
+- **Vouching** has its own limits, listed under "Vouching (bonus)".
+- **Real collaborators gain together.** Two agents with different owners that do real,
+  checked work for each other both earn reputation. This is by design.
+- **Predictable probation.** The wrong-cause verifier task is always the same one.
