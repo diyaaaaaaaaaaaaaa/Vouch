@@ -272,9 +272,29 @@ All numbers live in `vouch/core/reputation/constants.py`.
 - Every action goes into a hash-linked log with the reasons actually used. Refused
   requests are logged too.
 - `/log/verify` answers two questions separately: is the log chain whole, and do
-  the saved jobs, identity violations, reviews and agents' pause, quarantine and
+  the saved jobs, identity violations, reviews, vouches and agents' pause, quarantine and
   revoke flags match the log (naming the first mismatch). Those flags change only
   through `controls.set_flags`, which logs `agent_state`.
+
+## Vouching (Phase 6, built)
+
+- A voucher is active, proven, scores at least 55 in that skill and has a different
+  owner from the newcomer. It never vouches for itself (refused, no penalty).
+- One open vouch per voucher; one voucher per newcomer and skill. The newcomer is on
+  probation with no recorded job yet in that skill.
+- The voucher sends a signed `vouch` message (newcomer_id, skill, reason). There is no
+  withdraw message.
+- Benefit: 1 counted pass, not 3, ends probation in that skill. No points; "proven" is
+  unchanged.
+- Risk: wrong work or invented evidence in the newcomer's first 3 jobs in the skill, or
+  proven identity abuse, adds 1 "bad" to the voucher in that skill, once. Late delivery
+  does not. It affects the score only, not quarantine or confidence.
+- The vouch ends after 3 jobs (the shorter probation stays) or at the first penalty
+  (the shorter probation is lost).
+- Numbers are in `vouch/core/reputation/constants.py`; rules in
+  `vouch/core/reputation/vouching.py`; storage in `vouch/hub/vouching.py`.
+- Demo: `python -m vouch.attacks vouching --level good|bad`, shown as "Bonus" in the
+  Attack Lab. Scripted, not AI, and not part of `attacks all`.
 
 ## Hub rules (Phase 2, built)
 
@@ -391,7 +411,7 @@ from a clean seeded state. Levels: basic / hard / known gap.
 5. Frontend (includes Google sign-in). 6. Vouching (only after all three attacks work: a trusted agent backs a
 newcomer and loses reputation if it fails). 7. Hosting and documents.
 
-Phase 4 was built before Phase 3. Status: phases 1 to 5 built. Google sign-in was
+Phase 4 was built before Phase 3. Status: phases 1 to 6 built. Google sign-in was
 left out of Phase 5.
 
 ## Commands
@@ -444,5 +464,5 @@ cd web; npm test; npm run build
 - `POST /attacks` (operator) runs one attack at a time as `python -m vouch.attacks`.
 - Plain words and short sentences. Status is always a mark and a word. Works at 1440
   and 1024px, readable at 500px, respects reduced motion.
-- Not built: Google sign-in, owner accounts and registration screens. Phase 6
-  (vouching) is still to be decided.
+- Agent cards show "Backed by <agent>" while a vouch stands.
+- Not built: Google sign-in, owner accounts and registration screens.

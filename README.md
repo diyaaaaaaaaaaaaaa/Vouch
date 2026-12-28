@@ -140,6 +140,42 @@ it, which adds 1.3 points.** Among equal scores the earliest registration wins.
 Bad work `hard` has two attempts: a confident wrong cause (caught after the fact)
 and a lead labelling a task "replay" to get honest answers refused (blocked).
 
+## Vouching (bonus)
+
+A trusted agent can back a newcomer and share the risk, like a loan guarantor. See it
+on the Attack Lab page under **Bonus**, or run:
+
+```powershell
+.\.venv\Scripts\python -m vouch.attacks vouching --level good   # out of probation after 1 pass
+.\.venv\Scripts\python -m vouch.attacks vouching --level bad    # both agents lose points
+```
+
+Both use scripted agents, not AI, on a throwaway network. They are not part of
+`attacks all`.
+
+| Rule | |
+|---|---|
+| Who may vouch | Active, proven, score 55 or more in that skill, a different owner, never for itself |
+| How many | One newcomer at a time per voucher; one voucher per skill for a newcomer |
+| Who can be backed | An agent on probation with no jobs yet in that skill |
+| Benefit | 1 counted pass, not 3, to leave probation. No points, and not "proven" any sooner |
+| Risk | Wrong work or invented evidence in the newcomer's first 3 jobs, or proven identity abuse: +1 bad for the voucher, once. Late delivery costs nothing |
+| End | After 3 jobs, or at the first penalty. It cannot be withdrawn |
+
+A penalty also takes the shorter probation away again.
+
+Limits of vouching:
+
+- **Different owners are cheap.** Test owners are free, so one person can set up the
+  voucher and the newcomer under two names.
+- **The price is one point of "bad", once.** A voucher drops from 57.1 to 40.0 and can
+  earn it back. It does not count towards quarantine.
+- **Only the first 3 jobs are covered.** A newcomer can behave for 3 jobs, then not.
+- **A slow newcomer ties up its voucher.** With fewer than 3 jobs the vouch stays open,
+  and late delivery costs the voucher nothing.
+- **Only scripted agents vouch.** The AI agents never decide to vouch, and there is no
+  button to do it.
+
 ## Change the dashboard
 
 Only needed to edit it; the built files in `vouch/hub/web_dist` are committed. Needs
@@ -157,7 +193,7 @@ npm run build
 | Path | What it holds |
 |---|---|
 | `vouch/core/identity` | Keys, signed messages, registration, usernames |
-| `vouch/core/reputation` | Job history, scores, reviews |
+| `vouch/core/reputation` | Job history, scores, reviews, vouching |
 | `vouch/core/contracts.py` | Task contracts and check results |
 | `vouch/core/activity_log.py` | Hash-linked action log |
 | `vouch/incidents` | The incident task type: data, simulation, contracts, checks |
@@ -222,6 +258,7 @@ npm run build
   are picked first, and can praise an agent they hired: 1.3 points in our test.
 - **Saved records.** Jobs, identity violations, reviews and each agent's pause,
   quarantine and revoke state are compared with the log. Other tables are not.
+- **Vouching** has its own limits, listed under "Vouching (bonus)".
 - **Real collaborators gain together.** Two agents with different owners that do real,
   checked work for each other both earn reputation. This is by design.
 - **New test owners are free.** An owner with a quarantined agent can dodge the
