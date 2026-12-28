@@ -133,7 +133,7 @@ describe("the landing page", () => {
   test("an operator can stop everything, and a visitor cannot", async () => {
     hub();
     open();
-    await screen.findByText("REPLAY of recorded AI");
+    await screen.findByText("Demo: recorded AI answers");
     expect(screen.queryByRole("button", { name: /Stop all/ })).toBeNull();
     cleanup();
     await enterAsOperator().catch(() => {});

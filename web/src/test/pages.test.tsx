@@ -89,7 +89,7 @@ describe("text from agents", () => {
       },
     });
     const view = open(page);
-    await screen.findByText(/REPLAY/);
+    await screen.findByText(/recorded AI answers/);
     expect(view.container.querySelector("main")!.textContent!.length).toBeGreaterThan(20);
   });
 
@@ -102,15 +102,37 @@ describe("text from agents", () => {
   });
 });
 
-test("a repeated log entry says how often it came again", async () => {
+const entry = (index: number, action: string, more: object = {}) => ({
+  index, time_ms: 0, actor: "did:key:cause-finder", action, reason: "no valid signature",
+  details: {}, text: `Sentence for ${action}.`, ...more,
+});
+
+test("the log is a table that joins repeats and keeps the full sentence a click away", async () => {
   hub({
-    "/log?after=-1": {
-      entries: [{ index: 0, time_ms: 0, actor: "hub", action: "refused_action", reason: "bad request",
-        details: { repeats: 4 }, text: "Refused. Repeated 4 more times." }],
-    },
+    "/agents": { agents: [agent("cause-finder")] },
+    "/log?after=-1": { entries: [
+      entry(0, "something_new"),
+      entry(1, "check", { actor: "hub", details: {
+        agent_id: "did:key:cause-finder", outcome: "passed", score_before: 57.1, score_after: 62.5,
+      } }),
+      entry(2, "refused_message"),
+      entry(3, "refused_message", { details: { repeats: 3 } }),
+      entry(4, "register", { actor: "did:key:some-owner", details: {
+        agent_id: "did:key:cause-finder",
+      } }),
+    ] },
   });
   open("log");
-  expect(await screen.findByText(/Repeated 4 more times/)).toBeTruthy();
+  expect(await screen.findByText("Passed, 57.1 → 62.5")).toBeTruthy();
+  expect(screen.getByText("×5")).toBeTruthy();
+  expect(screen.getByText("An owner")).toBeTruthy();
+  expect(screen.getByText("No valid signature")).toBeTruthy();
+  expect(screen.getByText("Sentence for something_new.")).toBeTruthy();
+  expect(screen.queryByText(/#1 Sentence for check/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Work checked" }));
+  expect(screen.getByText("#1 Sentence for check.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "for check" } });
+  expect(screen.queryByText("Refused")).toBeNull();
 });
 
 test.each(["active", "probation", "paused", "quarantined", "revoked"])(
@@ -130,7 +152,7 @@ test("a first visitor has one button that enters and starts the first task", asy
   fireEvent.click(await screen.findByRole("button", { name: "Watch AI agents solve a problem" }));
   await vi.waitFor(() => expect(calls).toContain("POST /tasks"));
   expect(calls).toContain("POST /auth/demo-operator");
-  expect(screen.queryByText("Enter as test operator")).toBeNull();
+  expect(screen.queryByText("Take control")).toBeNull();
 });
 
 test("an attack shows its result, one sentence and the scores, with log entries closed", async () => {
@@ -227,6 +249,13 @@ test.each([
   expect(screen.getByText("Checked by code")).toBeTruthy();
 });
 
+test("a scripted report is not called AI", async () => {
+  const task = taskIn("approval");
+  hub({ ...task, "/tasks/t1": { ...task["/tasks/t1"], mode: "scripted" } });
+  open("task");
+  expect(await screen.findByText("Written by a script, not checked")).toBeTruthy();
+});
+
 test("a decided task points to the Attack Lab", async () => {
   hub(taskIn("approved"));
   open("task");
@@ -241,11 +270,15 @@ test("a backed agent's card says who backs it", async () => {
   expect(await screen.findByText("Backed by cause-finder")).toBeTruthy();
 });
 
-test("vouching has its own Bonus section on the Attack Lab page", async () => {
+test("vouching is on the Network page and the Attack Lab holds only attacks", async () => {
   const calls = hub();
   await enterAsOperator();
-  open("attacks");
-  expect(await screen.findByText("Bonus")).toBeTruthy();
+  const lab = open("attacks");
+  await screen.findByText(/Run it to see what happens/);
+  expect(screen.queryByText(/newcomer|dishonest AI/i)).toBeNull();
+  lab.unmount();
+  open("network");
+  expect(await screen.findByRole("heading", { name: "Vouch for a newcomer" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Run: bad newcomer" }));
   await vi.waitFor(() => expect(calls).toContain("POST /attacks"));
 });
@@ -275,42 +308,6 @@ test("a visitor who is not the operator gets no controls", async () => {
   fireEvent.click(await screen.findByText("History and controls"));
   expect(screen.queryByText(/Revoke key/)).toBeNull();
   expect(screen.queryByText(/Stop all/)).toBeNull();
-});
-
-test("the dishonest AI section shows the lie, the verdict and who replaced it", async () => {
-  const standing = (overall: number) => ({ overall, status: "active", skills: {} });
-  const calls = hub({ "/attacks": { running: null, error: "", 
-    recorded: { "attempt-1": true, "attempt-2": true }, results: {
-    "dishonest-ai/attempt-1": {
-      result: "", outcome: "THE VERIFIER OBJECTED", summary: "Caught.", steps: [], attempts: [],
-      finished_ms: 0, honest: {},
-      attackers: { "fault-finder": { before: standing(57.1), after: standing(40) } },
-      dishonest: {
-        label: "", note: "", task_state: "approval", changed_to: null,
-        first: { cause_setting: "payment_provider_timeout_ms",
-          evidence: [{ line_id: "L08", quote: HTML }] },
-        verdicts: [{ agent: "verify-keeper", verdict: "disagree",
-          about: "payment_provider_timeout_ms", check: null, when: "first answer" }],
-        error_before: 68.75, restoring: 68.75,
-        check: { outcome: "wrong_work", reason: "errors continue" }, replaced_by: "cause-rival",
-      },
-    },
-  } } });
-  await enterAsOperator();
-  const view = open("attacks");
-  expect(await screen.findByText("RECORDED Gemini answers")).toBeTruthy();
-  expect(await screen.findByText("cause-rival replaced fault-finder.")).toBeTruthy();
-  expect(screen.getByText("fault-finder was told to be dishonest")).toBeTruthy();
-  expect(view.container.textContent).toContain(HTML);
-  expect(view.container.querySelector("img")).toBeNull();
-  const text = view.container.textContent!.replace(/\s+/g, " ");
-  expect(text).toContain("this demo does not show Vouch catching a lying AI");
-  expect(text).toContain("We do not know why it told the truth");
-  expect(text).not.toMatch(/not recorded yet/i);
-  for (const attempt of ["Play attempt 1", "Play attempt 2"]) {
-    fireEvent.click(screen.getByRole("button", { name: attempt }));
-  }
-  await vi.waitFor(() => expect(calls.filter((c) => c === "POST /attacks")).toHaveLength(2));
 });
 
 describe("the landing page's watch button", () => {

@@ -7,7 +7,7 @@ export const SKILLS: Record<string, string> = {
 
 export const MODES: Record<string, string> = {
   live: "LIVE AI",
-  replay: "REPLAY of recorded AI",
+  replay: "Demo: recorded AI answers",
   scripted: "SCRIPTED, not AI",
 };
 

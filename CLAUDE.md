@@ -294,8 +294,8 @@ All numbers live in `vouch/core/reputation/constants.py`.
   (the shorter probation is lost).
 - Numbers are in `vouch/core/reputation/constants.py`; rules in
   `vouch/core/reputation/vouching.py`; storage in `vouch/hub/vouching.py`.
-- Demo: `python -m vouch.attacks vouching --level good|bad`, shown as "Bonus" in the
-  Attack Lab. Scripted, not AI, and not part of `attacks all`.
+- Demo: `python -m vouch.attacks vouching --level good|bad`, shown at the bottom of the
+  Network page as "Vouch for a newcomer". Scripted, not AI, and not part of `attacks all`.
 
 ## Hub rules (Phase 2, built)
 
@@ -346,7 +346,7 @@ All numbers live in `vouch/core/reputation/constants.py`.
   They are not penalised: that is suspicion, not proof.
 - Seeded reputation comes only from probation jobs that pass the real checks.
 - One verifier probation task (`rate_limit`) is given a wrong cause on purpose.
-- The lead's report is shown as not verified. A person approving or rejecting it
+- The lead's report is shown as “Written by AI, not checked” (“by a script” in scripted mode). A person approving or rejecting it
   changes no score.
 
 ## Attacks (Phase 4, built)
@@ -379,7 +379,8 @@ from a clean seeded state. Levels: basic / hard / known gap.
   told the truth again. So this demo does not show Vouch catching a lying AI; the
   scripted bad-work attacks test wrong answers. Why it told the truth is not known: do
   not guess, or claim Gemini agents are always honest (one model, one task, two runs).
-- A recording is never overwritten or run live again. The dashboard only plays them.
+- A recording is never overwritten or run live again. The website does not show this demo:
+  it is in `docs/dishonest-ai.md` and runs from the terminal.
 - Report what really happened. Never say the network caught a lying AI unless a
   recorded run shows it.
 
@@ -461,17 +462,21 @@ cd web; npm test; npm run build
   `vouch.run view --data <folder>`. Folders live in `dashboard-data/`. **Nothing ever
   writes to `data/`**; `view` works on a temporary copy without keys or the token.
 - Every number on screen comes from the hub. Agent text is plain text only. Mode is
-  always shown; a saved run shows the mode it was made in. The report is "not
-  verified". Attack playback is labelled as a finished run.
-- The Task page on a first visit has one button, "Start as test operator", which
-  enters and starts the first task.
+  always shown; a saved run shows the mode it was made in. The report is
+  "Written by AI, not checked", or "by a script" in scripted mode. Attack playback is
+  labelled as a finished run.
+- The Task page on a first visit has one button, "Watch AI agents solve a problem",
+  which enters and starts the first task. Later the same sign-in is "Take control".
 - Scores show one decimal place and changes use "→". People see words, never codes.
 - `/log` adds a `text` sentence to each entry (what happened and why), built when read
   by `vouch/hub/wording.py`; saved entries and hashes are unchanged.
 - A task's score change is shown in two parts: the check, then the lead's review
   (`review_points` in the task view).
-- Attack Lab shows the result, one plain sentence (`SUMMARIES` in
-  `vouch/attacks/report.py`) and the scores first; log entries start closed.
+- Attack Lab holds only the three attacks. It shows the result, a plain story
+  (`web/src/attackStories.ts`, else the report's summary) and the scores first; the
+  technical steps start closed.
+- The activity log is a table (`web/src/logRows.ts`); a row opens the full sentence.
+  Replay is labelled "Demo: recorded AI answers".
 - Demo operator (`POST /auth/demo-operator`): demo mode, 127.0.0.1, matching Host and
   Origin; token in memory on both sides. Visitors can read; controls need it.
 - Replay: recordings are numbered per task. A missing one parks only that replay task

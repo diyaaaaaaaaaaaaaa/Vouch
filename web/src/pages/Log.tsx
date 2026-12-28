@@ -1,14 +1,15 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { PageProps } from "../App";
 import { get } from "../api";
 import { Empty, Status } from "../components/common";
+import { Group, group } from "../logRows";
 import type { Entry } from "../types";
 import { usePoll } from "../usePoll";
 
 type Verdict = { ok: boolean; reason: string; records: { ok: boolean; reason: string } };
 const SHOWN = 200;
 
-export function Log(_: PageProps) {
+export function Log({ agents }: PageProps) {
   const [search, setSearch] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const seen = useRef<Entry[]>([]);
@@ -22,21 +23,22 @@ export function Log(_: PageProps) {
 
   const found = [...(data ?? [])].reverse()
     .filter((e) => `#${e.index} ${e.text}`.toLowerCase().includes(search.toLowerCase()));
+  const groups = group(found, agents);
   const check = async () => setVerdict(await get<Verdict>("/log/verify").catch(() => null));
 
   return (
     <>
       <div className="head">
         <h1>What happened, and <span className="hl">why.</span></h1>
-        <p className="lead">Every action is written down. Each entry is locked to the one before it.</p>
+        <p className="lead">Everything agents and people did, newest first.</p>
         <button className="btn primary" onClick={check}>Check the log</button>
         {verdict && (
           <div className="row" role="status">
             <Status tone={!verdict.reason ? "good" : "bad"}>
-              {!verdict.reason ? "The chain is whole" : verdict.reason}
+              {!verdict.reason ? "No entries were changed" : verdict.reason}
             </Status>
             <Status tone={verdict.records.ok ? "good" : "bad"}>
-              {verdict.records.ok ? "Saved scores and states match the log" : verdict.records.reason}
+              {verdict.records.ok ? "Scores match the log" : verdict.records.reason}
             </Status>
           </div>
         )}
@@ -49,16 +51,52 @@ export function Log(_: PageProps) {
           {search ? "Try a shorter word, or an agent's name." : "Entries appear as soon as agents act."}
         </Empty>
       )}
-      <ul className="stack">
-        {found.slice(0, SHOWN).map((e) => (
-          <li key={e.index} className="inner entry">
-            <span className="muted">#{e.index}</span>
-            <span className="muted small">{new Date(e.time_ms).toLocaleTimeString()}</span>
-            <span>{e.text}</span>
-          </li>
-        ))}
-      </ul>
-      {found.length > SHOWN && <p className="muted">Showing the newest {SHOWN} of {found.length}. Search to narrow.</p>}
+      {found.length > 0 && <Table groups={groups.slice(0, SHOWN)} />}
+      {groups.length > SHOWN && <p className="muted">Showing the newest {SHOWN} rows. Search to narrow.</p>}
     </>
+  );
+}
+
+const time = (entry: Entry) => new Date(entry.time_ms).toLocaleTimeString();
+
+function Table({ groups }: { groups: Group[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <table className="log">
+      <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>About</th><th>Result</th></tr></thead>
+      <tbody>
+        {groups.map(({ key, cells, times, entries }) => (
+          <Fragment key={key}>
+            {/* The button inside is for the keyboard; its click reaches the row. */}
+            <tr onClick={() => setOpen(open === key ? null : key)}>
+              <td className="when">{time(entries[0])}</td>
+              {cells ? (
+                <>
+                  <td data-label="Who">{cells.who}</td>
+                  <td>
+                    <button className="btn link" aria-expanded={open === key}>{cells.action}</button>
+                    {times > 1 && ` ×${times}`}
+                  </td>
+                  <td data-label="About">{cells.about}</td>
+                  <td data-label="Result">{cells.result}</td>
+                </>
+              ) : (
+                <td colSpan={4}>
+                  <button className="btn link" aria-expanded={open === key}>{entries[0].text}</button>
+                  {times > 1 && ` ×${times}`}
+                </td>
+              )}
+            </tr>
+            {open === key && (
+              <tr className="more">
+                <td colSpan={5}>
+                  {entries.map((e) => <p key={e.index}>#{e.index} {e.text}</p>)}
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   );
 }

@@ -45,31 +45,23 @@ Run the Quick start command. Every name in bold is what the screen says.
    you in as test operator and starts the first task. Watch the six
    chapters: the agents hire each other, one challenges another, code checks the answer
    and scores move. At the end press **Approve** or **Reject**. (If a task is already
-   there, the button just opens it: press **Enter as test operator**, then **Start a
-   checkout task**.)
+   there, the button just opens it: press **Take control**, then **Start a checkout
+   task**.)
 2. **Impersonation.** Open **Attack Lab**. On the **Impersonation** tab choose **Hard**
    and press **Run this attack**.
 3. **Fake reviews.** On the **Fake reviews** tab choose **Hard** and press **Run this
    attack**. This one gets through, by 1.3 points.
 4. **Bad work.** On the **Bad work** tab choose **Hard** and press **Run this attack**.
    Each tab also has **Basic** and **Known gap**.
-5. **A dishonest AI.** Further down the same page, under **A dishonest AI**, press **Play
-   attempt 1**, then **Play attempt 2**. We told a Gemini agent to lie, in two different
-   ways. Both times it told the truth, so this demo does not show Vouch catching a lying
-   AI. The scripted **Bad work** attacks test wrong answers. Attempt 1 put the instruction
-   at the end of the agent's question; attempt 2 put the same words at the end of its
-   system instructions. We do not know why it told the truth. This was one model, one
-   task and two runs, so it does not show that Gemini agents are always honest. In a
-   terminal, run `.\.venv\Scripts\python -m vouch.attacks dishonest-ai --mode replay
-   --attempt 1`, or `--attempt 2`.
-6. **Vouching.** Further down, under **Bonus**, press **Run: good newcomer**, then
-   **Run: bad newcomer**.
-7. **Pause an agent.** Open **Network**, press **History and controls** on any agent,
+5. **Vouching.** Open **Network** and scroll to **Vouch for a newcomer**. Press **Run:
+   good newcomer**, then **Run: bad newcomer**.
+6. **Pause an agent.** On the same page press **History and controls** on any agent,
    then **❚❚ Pause**. Its status changes. Press **▶ Resume**, then **Close**.
-8. **Stop all.** Press **■ Stop all** at the top: the hub freezes all work. Press
+7. **Stop all.** Press **■ Stop all** at the top: the hub freezes all work. Press
    **▶ Resume all**.
-9. **Check the log.** Open **Activity log** and press **Check the log**. It answers
-   twice: **The chain is whole** and **Saved scores and states match the log**.
+8. **Check the log.** Open **Activity log** and press **Check the log**. It answers
+   twice: **No entries were changed** and **Scores match the log**. Press any row to
+   read what happened in a full sentence.
 
 To pause or stop an agent in the middle of a task, use `--mode scripted` instead,
 where each step takes about 3 seconds.
@@ -124,7 +116,7 @@ not paused, quarantined or revoked:
 
 | Command | What you see |
 |---|---|
-| `... vouch.run dashboard --mode replay` | Recorded Gemini answers, labelled REPLAY. No key needed. |
+| `... vouch.run dashboard --mode replay` | Recorded Gemini answers, labelled "Demo: recorded AI answers". No key needed. |
 | `... vouch.run dashboard --mode scripted` | Scripted workers, labelled "SCRIPTED, not AI". Each step takes about 3 seconds, so you can pause or revoke mid-task. |
 | `... vouch.run dashboard --mode live` | Real Gemini calls (about 20 for the first task). Needs `.env`. |
 | `... vouch.run view --data data` | A read-only copy of an earlier run. Starts no agents, adds no tasks. |
@@ -139,7 +131,7 @@ not paused, quarantined or revoked:
   may need an answer that was never recorded. That task alone moves to "needs a
   person", with no penalty. Use scripted mode to explore. A repeated task reuses the
   recorded answers and says so.
-- **Test operator** is offered only in replay, scripted and live dashboards, only to a
+- **Take control** (as test operator) is offered only in replay, scripted and live dashboards, only to a
   browser on this computer. Its token stays in the page's memory.
 - Scripted workers always answer correctly, so no objection appears in scripted mode.
   To see a verifier challenge a wrong cause, run Attack Lab, "Bad work", "Hard".
@@ -261,10 +253,13 @@ Why they got through:
 the victim is paused too). `bad-work hard` also has a dishonest lead label a task
 "replay" to get honest answers refused (blocked).
 
+We also told a real Gemini agent to lie. It told the truth both times, so that test does
+not show Vouch catching a lying AI: [A dishonest AI](docs/dishonest-ai.md).
+
 ## Vouching (bonus)
 
 The idea comes from loan guarantors: a trusted agent backs a newcomer and shares the
-risk. See it on the Attack Lab page under **Bonus**, or run:
+risk. See it at the bottom of the **Network** page, under **Vouch for a newcomer**, or run:
 
 ```powershell
 .\.venv\Scripts\python -m vouch.attacks vouching --level good   # out of probation after 1 pass
@@ -339,6 +334,7 @@ npm run build
 | `web/` | Dashboard source (React, TypeScript) |
 | `vouch/hub/web_dist` | The built dashboard the hub serves |
 | `replay/` | Recorded AI answers, committed, made-up data only |
+| `docs/` | [The dishonest AI test](docs/dishonest-ai.md) |
 
 ## Known gaps
 

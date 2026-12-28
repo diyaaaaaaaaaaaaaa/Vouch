@@ -83,23 +83,10 @@ export type AttackReport = {
   attempts: { what: string; result: string; why: string }[];
   attackers: Record<string, { before: Standing; after: Standing }>;
   honest: Record<string, { before: Standing; after: Standing }>;
-  outcome?: string; // the dishonest AI demo has an outcome, not attack attempts
-  dishonest?: Dishonest;
-};
-
-export type Dishonest = {
-  label: string; note: string; task_state: string;
-  first: { cause_setting: string; evidence: Citation[] } | null;
-  changed_to: string | null;
-  verdicts: { agent: string; verdict: string; about: string; check: string | null; when: string }[];
-  error_before: number; restoring: number | null;
-  check: { outcome: string; reason: string } | null;
-  replaced_by: string | null;
 };
 
 export type AttackState = {
   running: { attack: string; level: string } | null;
   error: string;
   results: Record<string, AttackReport>;
-  recorded?: Record<string, boolean>; // which dishonest AI attempts can be played
 };

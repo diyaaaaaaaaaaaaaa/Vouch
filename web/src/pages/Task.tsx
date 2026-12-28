@@ -98,7 +98,7 @@ export function TaskPage({ status, agents, operator, refresh }: PageProps) {
             </button>
           ) : status?.demo && rows.data ? (
             <button className="btn primary big" onClick={enter}>
-              {mine.length === 0 ? "Watch AI agents solve a problem" : "Enter as test operator"}
+              {mine.length === 0 ? "Watch AI agents solve a problem" : "Take control"}
             </button>
           ) : (
             !status?.demo && <span className="muted">This is a read-only view.</span>
@@ -439,7 +439,9 @@ function Decision({ task, operator, act }: {
       {!task.report ? <p className="muted">The report comes once the work has been checked.</p> : (
         <div className="cols">
           <div className="panel stack">
-            <Status tone="warn">Written by AI, not checked</Status>
+            <Status tone="warn">
+              Written by {task.mode === "scripted" ? "a script" : "AI"}, not checked
+            </Status>
             <p className="small">Compare it with the checked facts before you decide.</p>
             <p>{task.report.text}</p>
           </div>

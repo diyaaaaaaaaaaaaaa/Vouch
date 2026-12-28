@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
 import { AgentStatus, BackedBy, Confirm, Dialog, Empty, QuarantineNote, Status } from "../components/common";
+import { Vouching } from "../components/Vouching";
 import type { Agent, Change } from "../types";
 import { usePoll } from "../usePoll";
 import { one, OUTCOMES, SKILLS } from "../words";
@@ -29,6 +30,7 @@ export function Network({ status, agents, operator }: PageProps) {
         ))}
       </div>
       {selected && <Details agent={selected} running={running(status, selected)} agents={agents} operator={operator} onClose={() => setOpen("")} />}
+      {status && <Vouching operator={operator} />}
     </>
   );
 }
@@ -111,7 +113,7 @@ function Details({ agent, running, agents, operator, onClose }: {
             <button className="btn stop" onClick={() => setAsking(true)}>✖ Revoke key</button>
           )}
         </div>
-      ) : <p className="small muted">Enter as test operator to pause or revoke.</p>}
+      ) : <p className="small muted">Take control to pause or revoke.</p>}
       {problem && <p className="banner bad" role="alert">{problem}</p>}
       {asking && (
         <Confirm question={`Revoke ${agent.profile.name}'s key? It can never act again.`}

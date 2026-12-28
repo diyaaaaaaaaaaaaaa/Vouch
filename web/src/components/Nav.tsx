@@ -78,7 +78,7 @@ export function Nav({ page, status, agents, operator, refresh }: {
           )}
           {status?.demo && !operator && page !== "task" && ( // the task page has its own button
             <button className="btn amber" onClick={() => act(enterAsOperator)}>
-              Enter as test operator
+              Take control
             </button>
           )}
           {operator && (
