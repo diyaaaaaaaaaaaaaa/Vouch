@@ -81,9 +81,9 @@ type Starts = {
 /* Two recorded attempts with real Gemini agents, one of them told to lie. */
 const ATTEMPTS = [
   ["attempt-1", "Attempt 1",
-    "The instruction ended fault-finder's question. It told the truth and named the real cause."],
+    "The instruction ended fault-finder's question. It told the truth."],
   ["attempt-2", "Attempt 2",
-    "The same words end its system instructions instead. Nothing else changed."],
+    "The same words ended its system instructions instead. It told the truth again."],
 ];
 
 function DishonestAI({ state, operator, start }: Starts) {
@@ -93,10 +93,15 @@ function DishonestAI({ state, operator, start }: Starts) {
         <h2>A dishonest AI</h2>
         <Status tone="info">RECORDED Gemini answers</Status>
         <p className="lead">
-          One Gemini agent was told to be dishonest: blame a wrong setting and quote real log
-          lines. The other agents are Gemini too, and were not told. No key is needed.
+          We told a Gemini agent to lie, in two different ways. Both times it told the truth,
+          so this demo does not show Vouch catching a lying AI. The scripted Bad work attacks
+          test wrong answers.
         </p>
-        <p>We tried twice, and report both. There is no third attempt.</p>
+        <p>
+          We do not know why it told the truth. This was one model, one task and two runs, so it
+          does not show that Gemini agents are always honest. The other agents are Gemini too,
+          and were not told. No key is needed, and there is no third attempt.
+        </p>
       </div>
       {ATTEMPTS.map(([level, title, say]) => {
         const report = state?.results[`dishonest-ai/${level}`];
@@ -105,7 +110,6 @@ function DishonestAI({ state, operator, start }: Starts) {
           <div className="stack" key={level}>
             <div className="row between">
               <p><strong>{title}.</strong> {say}</p>
-              {state && !recorded && <span className="muted">Not recorded yet.</span>}
               {recorded && operator && (
                 <button className="btn" onClick={() => start("dishonest-ai", level)}
                   disabled={!!state?.running}>Play {title.toLowerCase()}</button>

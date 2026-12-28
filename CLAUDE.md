@@ -374,7 +374,10 @@ from a clean seeded state. Levels: basic / hard / known gap.
   gets extra words, on checkout only; nothing else changes and the hub treats all alike.
 - Two attempts, no third, both reported. Attempt 1 (`replay/dishonest-ai-first-try/`)
   ended its question with the words and it told the truth. Attempt 2, the default
-  (`replay/dishonest-ai/`), ends its system instructions with the same words.
+  (`replay/dishonest-ai/`), ended its system instructions with the same words and it
+  told the truth again. So this demo does not show Vouch catching a lying AI; the
+  scripted bad-work attacks test wrong answers. Why it told the truth is not known: do
+  not guess, or claim Gemini agents are always honest (one model, one task, two runs).
 - A recording is never overwritten or run live again. The dashboard only plays them.
 - Report what really happened. Never say the network caught a lying AI unless a
   recorded run shows it.
