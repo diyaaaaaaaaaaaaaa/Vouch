@@ -425,6 +425,15 @@ cd web; npm test; npm run build
 - Every number on screen comes from the hub. Agent text is plain text only. Mode is
   always shown; a saved run shows the mode it was made in. The report is "not
   verified". Attack playback is labelled as a finished run.
+- The Task page on a first visit has one button, "Start as test operator", which
+  enters and starts the first task.
+- Scores show one decimal place and changes use "→". People see words, never codes.
+- `/log` adds a `text` sentence to each entry (what happened and why), built when read
+  by `vouch/hub/wording.py`; saved entries and hashes are unchanged.
+- A task's score change is shown in two parts: the check, then the lead's review
+  (`review_points` in the task view).
+- Attack Lab shows the result, one plain sentence (`SUMMARIES` in
+  `vouch/attacks/report.py`) and the scores first; log entries start closed.
 - Demo operator (`POST /auth/demo-operator`): demo mode, 127.0.0.1, matching Host and
   Origin; token in memory on both sides. Visitors can read; controls need it.
 - Replay: recordings are numbered per task. A missing one parks only that replay task

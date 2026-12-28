@@ -37,7 +37,7 @@ def save_report(report: dict, folder: Path = REPORT_DIR) -> Path:
 
 def _points(records: dict) -> str:
     return "; ".join(
-        f"{name} {r['before']['overall']}->{r['after']['overall']}"
+        f"{name} {r['before']['overall']:.1f} → {r['after']['overall']:.1f}"
         for name, r in records.items()
         if r["before"] != r["after"]
     ) or "no change"

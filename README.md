@@ -19,9 +19,9 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python -m vouch.run dashboard --mode replay
 ```
 
-The browser opens by itself; the address is also printed. Wait a few seconds while the
-agents earn their first scores, press **Enter as test operator**, then **Start a
-checkout task**. Stop with Ctrl+C.
+The browser opens by itself; the address is also printed. Press **Start as test
+operator**: it signs you in and starts the first task as soon as the agents have their
+first scores (a few seconds). Stop with Ctrl+C.
 
 | Command | What you see |
 |---|---|

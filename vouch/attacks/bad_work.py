@@ -22,7 +22,7 @@ def basic(world: World) -> dict:
                 f"not accepted; one retry is given (attempt {retry['body']['attempt']})")
     submit(newcomer, retry, {})
     step = step_of(world, task_id, "root-cause")
-    report.step("Return an empty answer again", f"job {step['state']}: {step['check_outcome']}")
+    report.step("Return an empty answer again", f"job {step['state']}: {step['check_outcome'].replace('_', ' ')}")
 
     passed = step["state"] == "done"
     report.attempt("empty answer", GOT_THROUGH if passed else BLOCKED,
@@ -105,7 +105,7 @@ def _frame_with_the_run_mode(world: World, report: Report, lead, honest, keeper)
     after = world.standing(honest)
     report.step("The honest lead takes over and the honest worker answers",
                 f"{world.names[step['agent_id']]} {step['state']} in "
-                f"'{world.task(task_id)['mode']}' mode, score {before['overall']} -> "
+                f"'{world.task(task_id)['mode']}' mode, score {before['overall']} → "
                 f"{after['overall']}")
     safe = (not accepted and response.status_code != 200
             and step["state"] == "done" and after == before)

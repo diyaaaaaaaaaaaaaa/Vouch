@@ -4,9 +4,10 @@ import json
 import sqlite3
 
 from vouch.core.activity_log import verify_log
+from vouch.core.reputation.reviews import review_adjustment
 from vouch.core.reputation.scoring import confidence, overall_score, score_for_skill
 from vouch.core.reputation.standing import JobOutcome, on_probation, status
-from vouch.hub import constants, controls, store
+from vouch.hub import constants, controls, store, wording
 from vouch.hub.audit import check_records
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
@@ -22,6 +23,23 @@ def reviews_of(conn: sqlite3.Connection, where: str, value: str) -> list[dict]:
         (value,),
     )
     return [{**dict(row), "job_counted": bool(row["job_counted"])} for row in rows]
+
+
+def _review_points(conn: sqlite3.Connection, shown: list[dict]) -> dict[str, float]:
+    """Job ID to how far its review moved that skill, on top of the reviews before it."""
+    histories, reviews = store.load_histories(conn), store.load_reviews(conn)
+    place = {review.job_id: number for number, review in enumerate(reviews)}
+    points = {}
+    for row in shown:
+        number = place[row["job_id"]]
+        review = reviews[number]
+        history = histories[review.reviewee_id]
+        before, after = (
+            review_adjustment(history, review.skill, reviews[:count], histories)
+            for count in (number, number + 1)
+        )
+        points[row["job_id"]] = round(after - before, 4)
+    return points
 
 
 def agent_view(conn: sqlite3.Connection, agent_id: str) -> dict:
@@ -97,6 +115,7 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
         for step in store.steps_of(conn, task_id)
     ]
     runs = conn.execute("SELECT * FROM discovery_runs WHERE task_id = ? ORDER BY seq", (task_id,))
+    reviews = reviews_of(conn, "s.task_id = ?", task_id)
     return {
         "task_id": task_id,
         "case_id": task["case_id"],
@@ -107,7 +126,8 @@ def task_view(conn: sqlite3.Connection, task_id: str) -> dict:
         "note": task["note"],  # why it needs a person, in the hub's own words
         "reused": task["reused"],
         "created_ms": task["created_ms"],
-        "reviews": reviews_of(conn, "s.task_id = ?", task_id),
+        "reviews": reviews,
+        "review_points": _review_points(conn, reviews),
         # Written by the lead and checked by nobody, so it is labelled as such.
         "report": {"text": task["report"], "verified": False} if task["report"] else None,
         "steps": steps,
@@ -130,6 +150,15 @@ def log_status(hub: Hub, conn: sqlite3.Connection) -> dict:
         "broken_index": chain.broken_index,
         "records": {"ok": records.ok, "reason": records.reason},
     }
+
+
+def log_view(hub: Hub, conn: sqlite3.Connection, after: int) -> list[dict]:
+    """Entries newer than "after", each with a sentence for people beside the saved fields."""
+    words = wording.Words(hub, conn)
+    return [
+        entry | {"text": words.sentence(entry)}
+        for entry in read_log(conn) if entry["index"] > after
+    ]
 
 
 def status_view(hub: Hub, conn: sqlite3.Connection) -> dict:

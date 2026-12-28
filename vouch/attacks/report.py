@@ -16,6 +16,30 @@ SHOWN = {
 }
 
 
+# One plain sentence for the top of each result. Used only when the run really ended
+# that way; any other ending shows the attempts' own reasons instead.
+SUMMARIES = {
+    ("impersonation", "basic", BLOCKED):
+        "Claiming to be another agent failed, and the attacker was quarantined.",
+    ("impersonation", "hard", BLOCKED):
+        "Replayed messages, stolen tokens and copied names all failed.",
+    ("impersonation", "gap", GOT_THROUGH):
+        "A thief with a stolen key could act as the victim while the victim was offline.",
+    ("fake-reviews", "basic", BLOCKED):
+        "A review with no real job behind it was refused, and reviewing itself was punished.",
+    ("fake-reviews", "hard", GOT_THROUGH):
+        "Puppets that joined before the honest lead got one praise to count, for a small gain.",
+    ("fake-reviews", "gap", GOT_THROUGH):
+        "Two friends who do real work and praise each other gained a little.",
+    ("bad-work", "basic", BLOCKED):
+        "Empty answers earned nothing and cost the newcomer points.",
+    ("bad-work", "hard", CAUGHT):
+        "A trusted agent's confident wrong answer was rejected, and it lost points.",
+    ("bad-work", "gap", GOT_THROUGH):
+        "Irrelevant quotes and a misleading final report were not caught.",
+}
+
+
 class Report:
     def __init__(self, world: World, attack: str, level: str, tried: str) -> None:
         self.world = world
@@ -56,7 +80,7 @@ class Report:
         self.data["steps"].append({
             "what": what,
             "response": response,
-            "log": [{"entry": e["index"], "text": self._describe(e)} for e in new],
+            "log": [{"entry": e["index"], "text": e["text"]} for e in new],
         })
 
     def attempt(self, what: str, result: str, why: str) -> None:
@@ -75,36 +99,20 @@ class Report:
         self.data["reason"] = " ".join(
             a["why"] for a in self.data["attempts"] if a["result"] == worst
         )
+        key = (self.data["attack"], self.data["level"], worst)
+        self.data["summary"] = SUMMARIES.get(key, self.data["reason"])
         return self.data
-
-    def _describe(self, entry: dict) -> str:
-        names, details = self.world.names, entry["details"]
-        actor = names.get(entry["actor"], "a person" if "did:key" in entry["actor"]
-                          else entry["actor"])
-        if entry["action"] == "check":
-            return (
-                f"check of {names.get(details['agent_id'])}: {details['outcome']} "
-                f"({entry['reason']}), score {details['score_before']} -> "
-                f"{details['score_after']}"
-            )
-        if entry["action"].startswith("choose"):
-            return (
-                f"{actor} chose {names.get(details['chosen'])} for {details['skill']}: "
-                f"{entry['reason']}"
-            )
-        about = names.get(details.get("agent_id"))
-        return f"{entry['action']} by {actor}{f' about {about}' if about else ''}: {entry['reason']}"
 
 
 def _standing_line(name: str, record: dict) -> str:
     before, after = record["before"], record["after"]
     skills = ", ".join(
-        f"{skill} {before['skills'][skill]} -> {after['skills'][skill]}"
+        f"{skill} {before['skills'][skill]:.1f} → {after['skills'][skill]:.1f}"
         for skill in before["skills"]
     )
     return (
-        f"  {name}: overall {before['overall']} -> {after['overall']}, "
-        f"status {before['status']} -> {after['status']} ({skills})"
+        f"  {name}: overall {before['overall']:.1f} → {after['overall']:.1f}, "
+        f"status {before['status']} → {after['status']} ({skills})"
     )
 
 
@@ -119,7 +127,7 @@ def render_text(report: dict) -> str:
     ]
     for number, step in enumerate(report["steps"], start=1):
         lines.append(f"  {number}. {step['what']}")
-        lines.append(f"     -> {step['response']}")
+        lines.append(f"     → {step['response']}")
         lines += [f"       #{entry['entry']} {entry['text']}" for entry in step["log"]]
     lines += ["", "3. Bad agents, before and after"]
     lines += [_standing_line(name, r) for name, r in report["attackers"].items()] or [
@@ -129,7 +137,7 @@ def render_text(report: dict) -> str:
     lines += [_standing_line(name, r) for name, r in report["honest"].items()] or [
         "  none: this attack targets no one else"
     ]
-    lines += ["", f"5. Result: {report['result']}"]
+    lines += ["", f"5. Result: {report['result']}", f"  {report['summary']}"]
     lines += [f"  - {a['what']}: {a['result']}. {a['why']}" for a in report["attempts"]]
     if "facts" in report:
         lines += [f"  {name}: {value}" for name, value in report["facts"].items()]

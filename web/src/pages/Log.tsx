@@ -4,12 +4,11 @@ import { get } from "../api";
 import { Empty, Status } from "../components/common";
 import type { Entry } from "../types";
 import { usePoll } from "../usePoll";
-import { ACTIONS } from "../words";
 
 type Verdict = { ok: boolean; reason: string; records: { ok: boolean; reason: string } };
 const SHOWN = 200;
 
-export function Log({ agents }: PageProps) {
+export function Log(_: PageProps) {
   const [search, setSearch] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const seen = useRef<Entry[]>([]);
@@ -21,12 +20,8 @@ export function Log({ agents }: PageProps) {
     return seen.current;
   }, "log");
 
-  const names = new Map(agents.map((a) => [a.profile.agent_id, a.profile.name]));
-  const who = (actor: string) =>
-    names.get(actor) ?? (actor.startsWith("did:key") ? "an owner" : actor === "hub" ? "the network" : actor);
-  const text = (e: Entry) =>
-    `#${e.index} ${who(e.actor)} ${ACTIONS[e.action] ?? e.action} ${e.reason} ${names.get(e.details.agent_id) ?? ""}`;
-  const found = [...(data ?? [])].reverse().filter((e) => text(e).toLowerCase().includes(search.toLowerCase()));
+  const found = [...(data ?? [])].reverse()
+    .filter((e) => `#${e.index} ${e.text}`.toLowerCase().includes(search.toLowerCase()));
   const check = async () => setVerdict(await get<Verdict>("/log/verify").catch(() => null));
 
   return (
@@ -59,14 +54,7 @@ export function Log({ agents }: PageProps) {
           <li key={e.index} className="inner entry">
             <span className="muted">#{e.index}</span>
             <span className="muted small">{new Date(e.time_ms).toLocaleTimeString()}</span>
-            <span>
-              <strong>{ACTIONS[e.action] ?? e.action}</strong> by {who(e.actor)}
-              {names.get(e.details.agent_id) && ` about ${names.get(e.details.agent_id)}`}
-              <br /><span className="muted">{e.reason}</span>
-              {e.details.repeats > 0 && (
-                <span className="small"> Repeated {e.details.repeats} more {e.details.repeats === 1 ? "time" : "times"}.</span>
-              )}
-            </span>
+            <span>{e.text}</span>
           </li>
         ))}
       </ul>

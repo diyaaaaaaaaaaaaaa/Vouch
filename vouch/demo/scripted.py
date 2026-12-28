@@ -36,7 +36,7 @@ def choose_partners(client: AgentClient, task_id: str, skills: list[str]) -> lis
         candidates = client.discover(task_id, skill)
         best = next(c for c in candidates if c["owner_id"] not in owners)
         owners.add(best["owner_id"])
-        reason = f"highest ranked {skill} agent with a different owner (score {best['score']})"
+        reason = f"highest ranked {skill} agent with a different owner (score {best['score']:.1f})"
         choices.append({"skill": skill, "agent_id": best["agent_id"], "reason": reason})
     return choices
 

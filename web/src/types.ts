@@ -1,7 +1,7 @@
 /* What the hub sends. Only the fields the pages read. */
 export type Status = { view?: boolean; mode: string; stop_all: boolean; demo: boolean; online: string[] };
 
-export type Review = { job_id: string; reviewer_id: string; reviewee_id: string; value: number; reason: string };
+export type Review = { job_id: string; reviewer_id: string; reviewee_id: string; value: number; reason: string};
 
 export type SkillRecord = {
   score: number; confidence: number; on_probation: boolean; passed: number; failed: number;
@@ -45,11 +45,13 @@ export type Task = {
   steps: Step[];
   choices: Choice[];
   reviews: Review[];
+  review_points?: Record<string, number>; // by job: how far its review moved the skill
 };
 
 export type Entry = {
   index: number; time_ms: number; actor: string; action: string; reason: string;
   details: Record<string, any>;
+  text: string; // the hub's sentence: what happened and why
 };
 
 export type LogLine = { id: string; time: string; level: string; message: string };
@@ -71,7 +73,8 @@ export type Alert = { seq: number; agent_id: string | null; text: string; at_ms:
 export type Standing = { overall: number; status: string; skills: Record<string, number> };
 
 export type AttackReport = {
-  attack: string; level: string; label: string; tried: string; result: string; reason: string;
+  attack: string; level: string; label: string; tried: string; result: string;
+  summary?: string; reason: string;
   finished_ms: number;
   steps: { what: string; response: string; log: { entry: number; text: string }[] }[];
   attempts: { what: string; result: string; why: string }[];

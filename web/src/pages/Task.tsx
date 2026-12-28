@@ -1,11 +1,11 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import type { PageProps } from "../App";
-import { get, post } from "../api";
+import { enterAsOperator, get, post } from "../api";
 import { Bars } from "../components/Bars";
 import { AgentStatus, Empty, Name, Status } from "../components/common";
 import type { Agent, Citation, Entry, LogLine, Step, Story, Task, TaskRow } from "../types";
 import { usePoll } from "../usePoll";
-import { MODES, OUTCOMES, SKILLS, settingWords } from "../words";
+import { MODES, one, OUTCOMES, signed, SKILLS, settingWords } from "../words";
 
 const CHAPTERS = ["Problem", "Hiring", "Challenge", "Proof", "Trust", "Decision"];
 const ENDED = ["approved", "rejected"];
@@ -29,10 +29,11 @@ export function chapterNow(task: Task): number {
   return 1;
 }
 
-export function TaskPage({ status, agents, operator }: PageProps) {
+export function TaskPage({ status, agents, operator, refresh }: PageProps) {
   const rows = usePoll(() => get<{ tasks: TaskRow[] }>("/tasks"), "tasks");
   const [picked, setPicked] = useState("");
   const [problem, setProblem] = useState("");
+  const [wanted, setWanted] = useState(false); // a first visitor asked for a task
   const mine = (rows.data?.tasks ?? []).filter((t) => !t.probation);
   const id = picked || mine[mine.length - 1]?.task_id || "";
 
@@ -50,6 +51,18 @@ export function TaskPage({ status, agents, operator }: PageProps) {
     const made = await post<{ task_id: string }>("/tasks", {});
     setPicked(made.task_id);
   });
+  // One press: enter now, and start the first task as soon as an agent can lead it.
+  const enter = () => act(async () => {
+    await enterAsOperator();
+    setWanted(mine.length === 0);
+    refresh();
+  });
+  useEffect(() => {
+    if (wanted && ready && operator) {
+      setWanted(false);
+      start();
+    }
+  }, [wanted, ready, operator]);
 
   return (
     <>
@@ -64,11 +77,12 @@ export function TaskPage({ status, agents, operator }: PageProps) {
             <button className="btn primary big" onClick={start} disabled={status?.stop_all || !ready}>
               Start a checkout task
             </button>
+          ) : status?.demo && rows.data ? (
+            <button className="btn primary big" onClick={enter}>
+              {mine.length === 0 ? "Start as test operator" : "Enter as test operator"}
+            </button>
           ) : (
-            <span className="muted">
-              {status?.demo ? "To start a task, press “Enter as test operator” at the top."
-                : "This is a read-only view."}
-            </span>
+            !status?.demo && <span className="muted">This is a read-only view.</span>
           )}
           {mine.length > 1 && (
             <label className="small">
@@ -94,14 +108,18 @@ export function TaskPage({ status, agents, operator }: PageProps) {
       {!rows.data && !rows.down && <p className="muted">Loading…</p>}
       {rows.data && !id && (
         <Empty title="No task yet">
-          {ready
+          {wanted
+            ? "Your task starts as soon as the agents have their first scores."
+            : !operator
+            ? "Press the button above to watch the agents work."
+            : ready
             ? "Start a checkout task to watch the agents work."
             : "The agents are still earning their first scores. This takes a few seconds; see the Network page."}
         </Empty>
       )}
       {id && (
         <OneTask key={id} id={id} status={status} agents={agents} operator={operator}
-          act={act} start={start} />
+          refresh={refresh} act={act} start={start} />
       )}
     </>
   );
@@ -177,7 +195,7 @@ function Problem({ story }: { story: Story }) {
       <div className="cols">
         <p className="lead">“{story.report}”</p>
         <div>
-          <div className="figure">{story.error_before}%</div>
+          <div className="figure">{one(story.error_before)}%</div>
           <p className="muted">of checkouts fail right now (simulated)</p>
         </div>
       </div>
@@ -291,14 +309,14 @@ function Proof({ task, story, agents }: { task: Task; story: Story; agents: Agen
       {story.error_after !== null && (
         <div>
           <div className="figure">
-            {story.error_before}% → <span className="hl">{story.error_after}%</span>
+            {one(story.error_before)}% → <span className="hl">{one(story.error_after)}%</span>
           </div>
           <p className="muted">failing checkouts before and after the fix (simulated)</p>
         </div>
       )}
       {restoring.map(([cause, rate]) => (
         <p key={cause}>
-          Putting back only <mark>{cause}</mark> would leave <strong>{rate}%</strong> failing.
+          Putting back only <mark>{cause}</mark> would leave <strong>{one(rate)}%</strong> failing.
         </p>
       ))}
       {checked.length === 0 && <p className="muted">Nothing has been checked yet.</p>}
@@ -316,6 +334,32 @@ function Proof({ task, story, agents }: { task: Task; story: Story; agents: Agen
   );
 }
 
+/* One checked job: the score now, as on the Network page, and how this task moved it. */
+function TrustCard({ entry, task, agents }: { entry: Entry; task: Task; agents: Agent[] }) {
+  const d = entry.details;
+  const agent = agents.find((a) => a.profile.agent_id === d.agent_id);
+  const review = task.reviews.find((r) => r.job_id === d.step_id);
+  const points = task.review_points?.[d.step_id] ?? 0;
+  const now = agent?.skills[d.job[2]]?.score ?? d.score_after + points;
+  const why = !d.counted ? "for repeat work, which earns no credit"
+    : d.outcome === "passed" ? "for passing the check"
+      : `for ${OUTCOMES[d.outcome].toLowerCase()}`;
+  return (
+    <div className="inner stack">
+      <div className="row between">
+        <span><Name agents={agents} id={d.agent_id} /></span>
+        {agent && <AgentStatus status={agent.status} />}
+      </div>
+      <div className="figure">{one(now)}</div>
+      <p className="small">
+        {one(d.score_before)} → {one(d.score_after)} {why}
+        {review && `, ${signed(points)} from the lead's review`}.
+        {one(now) !== one(d.score_after + points) && " Later work has changed it since."}
+      </p>
+    </div>
+  );
+}
+
 function Trust({ task, story, agents }: { task: Task; story: Story; agents: Agent[] }) {
   const checks = story.events.filter((e) => e.action === "check");
   return (
@@ -323,29 +367,14 @@ function Trust({ task, story, agents }: { task: Task; story: Story; agents: Agen
       say="Passing raises a score. Wrong work lowers it. Repeating a solved problem earns nothing.">
       {checks.length === 0 && <p className="muted">Scores change once the work is checked.</p>}
       <div className="cards">
-        {checks.map((entry) => {
-          const d = entry.details;
-          const agent = agents.find((a) => a.profile.agent_id === d.agent_id);
-          const moved = d.score_after - d.score_before;
-          return (
-            <div className="inner stack" key={entry.index}>
-              <div className="row between">
-                <span><Name agents={agents} id={d.agent_id} /></span>
-                {agent && <AgentStatus status={agent.status} />}
-              </div>
-              <div className="figure">{d.score_after.toFixed(1)}</div>
-              <p className="small">
-                was {d.score_before.toFixed(1)} ({moved > 0 ? "up" : moved < 0 ? "down" : "no change"})
-                {!d.counted && ": repeat work, so no credit"}
-              </p>
-            </div>
-          );
-        })}
+        {checks.map((entry) => (
+          <TrustCard key={entry.index} entry={entry} task={task} agents={agents} />
+        ))}
       </div>
       {task.reviews.map((review) => (
         <p key={review.job_id} className="small">
           The lead's review of <Name agents={agents} id={review.reviewee_id} />:{" "}
-          {review.value > 0 ? "+" : ""}{review.value}, “{review.reason}” (the lead's opinion)
+          {review.value > 0 ? "+" : ""}{review.value} out of 100, “{review.reason}” (the lead's opinion)
         </p>
       ))}
     </Chapter>

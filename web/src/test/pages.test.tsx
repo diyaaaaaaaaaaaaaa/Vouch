@@ -84,7 +84,8 @@ describe("text from agents", () => {
     hub({
       "/agents": { agents: [agent(LONG, "active", LONG)] },
       "/log?after=-1": {
-        entries: [{ index: 0, time_ms: 0, actor: "hub", action: "check", reason: LONG, details: {} }],
+        entries: [{ index: 0, time_ms: 0, actor: "hub", action: "check", reason: LONG, details: {},
+          text: LONG }],
       },
     });
     const view = open(page);
@@ -105,7 +106,7 @@ test("a repeated log entry says how often it came again", async () => {
   hub({
     "/log?after=-1": {
       entries: [{ index: 0, time_ms: 0, actor: "hub", action: "refused_action", reason: "bad request",
-        details: { repeats: 4 } }],
+        details: { repeats: 4 }, text: "Refused. Repeated 4 more times." }],
     },
   });
   open("log");
@@ -118,6 +119,36 @@ test.each(["active", "probation", "paused", "quarantined", "revoked"])(
     open("network");
     expect(await screen.findByText(status)).toBeTruthy();
   });
+
+test("a first visitor has one button that enters and starts the first task", async () => {
+  const lead = agent("triage-lead");
+  const calls = hub({
+    "/agents": { agents: [{ ...lead, skills: { "log-triage": lead.skills["root-cause"] } }] },
+    "/tasks": { tasks: [] },
+  });
+  open("task");
+  fireEvent.click(await screen.findByRole("button", { name: "Start as test operator" }));
+  await vi.waitFor(() => expect(calls).toContain("POST /tasks"));
+  expect(calls).toContain("POST /auth/demo-operator");
+  expect(screen.queryByText("Enter as test operator")).toBeNull();
+});
+
+test("an attack shows its result, one sentence and the scores, with log entries closed", async () => {
+  const standing = (overall: number) => ({ overall, status: "active", skills: {} });
+  hub({
+    "/attacks": { running: null, error: "", results: { "impersonation/basic": {
+      result: "BLOCKED", summary: "It failed.", reason: "long", tried: "tried", finished_ms: 0,
+      steps: [{ what: "one", response: "no", log: [{ entry: 1, text: "A sentence." }] }],
+      attempts: [], honest: {},
+      attackers: { attacker: { before: standing(57.1), after: standing(30) } },
+    } } },
+  });
+  const view = open("attacks");
+  expect(await screen.findByText("It failed.")).toBeTruthy();
+  expect(screen.getByText("57.1 → 30.0")).toBeTruthy();
+  expect(screen.getByText("Show log entries")).toBeTruthy();
+  expect(view.container.querySelector("details")!.open).toBe(false);
+});
 
 test("revoking asks first and only then tells the hub", async () => {
   const calls = hub({

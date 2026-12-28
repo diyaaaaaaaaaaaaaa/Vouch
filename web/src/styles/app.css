@@ -125,6 +125,7 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--lin
 /* landing */
 .hero { overflow: hidden; text-align: center; padding: 72px 0 0; background: radial-gradient(420px 160px at 0 0, #f6e3c2, transparent), radial-gradient(420px 160px at 100% 0, #f6e3c2, transparent), radial-gradient(700px 140px at 50% 0, #c9d2f5, transparent); }
 .hero h1 { font-size: 72px; line-height: 80px; letter-spacing: -0.06em; max-width: 1040px; margin: 0 auto 28px; }
+.hero .lead { margin: 0 auto 24px; padding: 0 16px; }
 .wheel { position: relative; height: 380px; margin-top: 48px; }
 .wheel .hub { position: absolute; left: 50%; top: 520px; width: 0; height: 0; animation: turn 60s linear infinite; }
 .wheel:hover .hub { animation-play-state: paused; }

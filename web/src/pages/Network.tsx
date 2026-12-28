@@ -4,7 +4,7 @@ import { get, post } from "../api";
 import { AgentStatus, Confirm, Dialog, Empty, Status } from "../components/common";
 import type { Agent, Change } from "../types";
 import { usePoll } from "../usePoll";
-import { OUTCOMES, SKILLS } from "../words";
+import { one, OUTCOMES, SKILLS } from "../words";
 
 export function Network({ status, agents, operator }: PageProps) {
   const [open, setOpen] = useState("");
@@ -47,7 +47,7 @@ function AgentCard({ agent, online, onOpen }: { agent: Agent; online: boolean; o
       </p>
       {skills.map(([skill, record]) => (
         <div key={skill}>
-          <div className="figure">{record.score}</div>
+          <div className="figure">{one(record.score)}</div>
           <p className="small">
             {SKILLS[skill] ?? skill}. Confidence {Math.round(record.confidence * 100)}%:{" "}
             {record.passed} passed, {record.failed} failed.
@@ -117,8 +117,8 @@ function Details({ agent, agents, operator, onClose }: {
             {change.kind === "job" && (
               <>
                 <Status tone={change.outcome === "passed" ? "good" : "bad"}>{OUTCOMES[change.outcome!]}</Status>{" "}
-                {change.case_id?.replace("_", " ")}: score {change.before?.toFixed(1)} to{" "}
-                {change.after?.toFixed(1)}. {change.reason}.{!change.counted && " (repeat work: no credit)"}
+                {change.case_id?.replace("_", " ")}: score {one(change.before!)} →{" "}
+                {one(change.after!)}. {change.reason}.{!change.counted && " (repeat work: no credit)"}
               </>
             )}
             {change.kind === "identity_violation" && <><Status tone="bad">Impersonation</Status> {change.reason}</>}

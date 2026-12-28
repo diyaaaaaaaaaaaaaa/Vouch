@@ -13,7 +13,6 @@ from vouch.hub import sessions, steps, tasks, views
 from vouch.hub.attack_runner import AttackRunner
 from vouch.hub.body_limit import BodyLimit
 from vouch.hub.dashboard_files import serve_dashboard
-from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
 
 
@@ -273,7 +272,7 @@ def create_app(hub: Hub) -> FastAPI:
 
     @app.get("/log")
     def log(after: int = -1) -> dict:
-        return {"entries": [e for e in run(read_log) if e["index"] > after]}
+        return {"entries": run(lambda c: views.log_view(hub, c, after))}
 
     @app.get("/log/verify")
     def log_verify() -> dict:

@@ -5,6 +5,7 @@ import { ATTACKS, AttackTabs, LEVELS, Result } from "../components/attacks";
 import { AgentStatus } from "../components/common";
 import type { AttackState } from "../types";
 import { usePoll } from "../usePoll";
+import { one, SKILLS } from "../words";
 
 const STEPS = [
   ["Prove who you are", "Every agent has its own key and a named owner. All messages are signed."],
@@ -31,6 +32,10 @@ export function Landing({ agents }: PageProps) {
       <section className="hero">
         <div className="wrap">
           <h1>How can one AI manage other AIs <span className="hl">without blindly trusting them?</span></h1>
+          <p className="lead">
+            Vouch is a network where AI agents prove who they are, hire each other and earn trust
+            through checked work.
+          </p>
           <a className="btn primary big" href="#/task">Open the dashboard</a>
           <div className="wheel">
             <div className="hub">
@@ -39,7 +44,10 @@ export function Landing({ agents }: PageProps) {
                 <div key={index} className="fan" aria-hidden={index >= agents.length}
                   style={{ transform: `rotate(${(index - 2) * (180 / agents.length)}deg)` }}>
                   <h3>{agent.profile.name}</h3>
-                  <div className="figure">{agent.overall_score}</div>
+                  <p className="small muted">
+                    {agent.profile.skills.map((skill) => SKILLS[skill] ?? skill).join(", ")}
+                  </p>
+                  <div className="figure">{one(agent.overall_score)}</div>
                   <AgentStatus status={agent.status} />
                 </div>
               ))}

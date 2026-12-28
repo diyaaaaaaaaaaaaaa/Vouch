@@ -5,6 +5,7 @@ import { ATTACKS, AttackTabs, LEVELS, Result } from "../components/attacks";
 import { Empty, Status } from "../components/common";
 import type { AttackReport, AttackState } from "../types";
 import { usePoll } from "../usePoll";
+import { one } from "../words";
 
 const STEP_EVERY_MS = 1400;
 
@@ -66,7 +67,7 @@ export function AttackLab({ operator, status }: PageProps) {
   );
 }
 
-/* The run is already over: its steps are shown one at a time so they can be read. */
+/* The answer first. The run is already over: its steps are shown one at a time below. */
 function Playback({ report }: { report: AttackReport }) {
   const [shown, setShown] = useState(1);
   const total = report.steps.length;
@@ -79,6 +80,9 @@ function Playback({ report }: { report: AttackReport }) {
 
   return (
     <section className="panel stack">
+      <div className="row"><h2>Result</h2><Result result={report.result} /></div>
+      <p className="lead">{report.summary ?? report.reason}</p>
+      <Scores report={report} />
       <div className="row between">
         <Status tone="info">
           Finished run from {new Date(report.finished_ms).toLocaleTimeString()}, replayed step by step
@@ -95,44 +99,44 @@ function Playback({ report }: { report: AttackReport }) {
           <li key={index} className="inner">
             <p><strong>{index + 1}. {step.what}</strong></p>
             <p>{step.response}</p>
-            {step.log.map((line) => (
-              <p key={line.entry} className="small muted">Log #{line.entry}: {line.text}</p>
-            ))}
+            {step.log.length > 0 && (
+              <details>
+                <summary className="small">Show log entries</summary>
+                {step.log.map((line) => (
+                  <p key={line.entry} className="small muted">Log #{line.entry}: {line.text}</p>
+                ))}
+              </details>
+            )}
           </li>
         ))}
       </ol>
-      {done && <Outcome report={report} />}
-    </section>
-  );
-}
-
-function Outcome({ report }: { report: AttackReport }) {
-  const rows = [
-    ...Object.entries(report.attackers).map((r) => ["attacker", ...r] as const),
-    ...Object.entries(report.honest).map((r) => ["honest", ...r] as const),
-  ];
-  return (
-    <>
-      <div className="row"><h2>Result</h2><Result result={report.result} /></div>
-      {report.attempts.map((attempt) => (
+      {done && report.attempts.map((attempt) => (
         <p key={attempt.what} className="row">
           <Result result={attempt.result} />
           <span><strong>{attempt.what}.</strong> {attempt.why}</span>
         </p>
       ))}
-      <table>
-        <thead><tr><th>Agent</th><th>Score before</th><th>Score after</th><th>Status after</th></tr></thead>
-        <tbody>
-          {rows.map(([group, name, record]) => (
-            <tr key={name}>
-              <td>{name} <span className="muted small">({group})</span></td>
-              <td>{record.before.overall}</td>
-              <td>{record.after.overall}</td>
-              <td>{record.after.status}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+    </section>
+  );
+}
+
+function Scores({ report }: { report: AttackReport }) {
+  const rows = [
+    ...Object.entries(report.attackers).map((r) => ["attacker", ...r] as const),
+    ...Object.entries(report.honest).map((r) => ["honest", ...r] as const),
+  ];
+  return (
+    <table>
+      <thead><tr><th>Agent</th><th>Score before → after</th><th>Status after</th></tr></thead>
+      <tbody>
+        {rows.map(([group, name, record]) => (
+          <tr key={name}>
+            <td>{name} <span className="muted small">({group})</span></td>
+            <td>{one(record.before.overall)} → {one(record.after.overall)}</td>
+            <td>{record.after.status}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

@@ -1,6 +1,7 @@
 """python -m vouch.attacks <attack> --level <basic|hard|gap>   or   python -m vouch.attacks all"""
 
 import argparse
+import sys
 
 from vouch.attacks.report import render_text
 from vouch.attacks.runner import (
@@ -18,6 +19,8 @@ def main() -> None:
     parser.add_argument("attack", choices=[*ATTACKS, "all"])
     parser.add_argument("--level", choices=LEVELS, help="needed unless running all")
     args = parser.parse_args()
+    # Arrows and quotes would otherwise crash a redirected Windows console.
+    sys.stdout.reconfigure(encoding="utf-8")
     if args.attack != "all" and not args.level:
         parser.error("choose --level basic, hard or gap")
 

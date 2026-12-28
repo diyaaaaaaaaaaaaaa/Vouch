@@ -36,8 +36,8 @@ function Alerts({ agents }: { agents: Agent[] }) {
   );
 }
 
-export function Nav({ page, status, agents, operator, onChange }: {
-  page: string; status: HubStatus | null; agents: Agent[]; operator: boolean; onChange: () => void;
+export function Nav({ page, status, agents, operator, refresh }: {
+  page: string; status: HubStatus | null; agents: Agent[]; operator: boolean; refresh: () => void;
 }) {
   const [problem, setProblem] = useState("");
   const act = async (action: () => Promise<unknown>) => {
@@ -47,7 +47,7 @@ export function Nav({ page, status, agents, operator, onChange }: {
     } catch (error) {
       setProblem((error as Error).message);
     }
-    onChange();
+    refresh();
   };
   return (
     <header className="nav">
@@ -75,13 +75,13 @@ export function Nav({ page, status, agents, operator, onChange }: {
               {status.stop_all ? "▶ Resume all" : "■ Stop all"}
             </button>
           )}
-          {status?.demo && !operator && (
+          {status?.demo && !operator && page !== "task" && ( // the task page has its own button
             <button className="btn amber" onClick={() => act(enterAsOperator)}>
               Enter as test operator
             </button>
           )}
           {operator && (
-            <button className="btn link" onClick={() => { forgetOperator(); onChange(); }}>Leave</button>
+            <button className="btn link" onClick={() => { forgetOperator(); refresh(); }}>Leave</button>
           )}
           {problem && <span role="alert" className="small">{problem}</span>}
         </div>

@@ -27,5 +27,8 @@ TASK_TYPES = {
         "decoy_case": DECOY_CASE,
         "probation_outputs": probation_outputs,
         "story": story,
+        "noun": "incident",  # what one task is called in sentences for people
+        "roles": {"log-triage": "lead", "root-cause": "cause finder",
+                  "fix-verification": "verifier"},
     },
 }
