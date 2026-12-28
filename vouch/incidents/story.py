@@ -22,7 +22,7 @@ def story(case_id: str, claims: list[dict], fix_output: dict | None) -> dict[str
         # What errors would be if only the blamed setting were put back.
         "restoring": {
             cause: error_rate(incident, broken | {cause: previous[cause]})
-            for cause in causes if cause in previous
+            for cause in causes if isinstance(cause, str) and cause in previous
         },
         "fix": fix,
         "error_after": error_rate(incident, broken | fix) if fix else None,
