@@ -42,6 +42,14 @@ def limit_waits() -> tuple[float, ...]:
     return tuple(float(part) for part in text.split(",")) if text else LIMIT_WAITS
 
 
+def live_ai():
+    """The real Gemini, with the key from .env."""
+    load_settings()  # reads .env
+    from vouch.agents.gemini import Gemini  # replay needs no AI library or key
+
+    return Gemini.from_environment()
+
+
 def build_brain(mode: str, record: bool, memory: Memory):
     if mode == "replay":
         pause = float(os.environ.get("VOUCH_REPLAY_PAUSE") or 0)

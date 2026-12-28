@@ -192,3 +192,36 @@ test("a visitor who is not the operator gets no controls", async () => {
   expect(screen.queryByText(/Revoke key/)).toBeNull();
   expect(screen.queryByText(/Stop all/)).toBeNull();
 });
+
+test("the dishonest AI section shows the lie, the verdict and who replaced it", async () => {
+  const standing = (overall: number) => ({ overall, status: "active", skills: {} });
+  const calls = hub({ "/attacks": { running: null, error: "", 
+    recorded: { "attempt-1": true, "attempt-2": false }, results: {
+    "dishonest-ai/attempt-1": {
+      result: "", outcome: "THE VERIFIER OBJECTED", summary: "Caught.", steps: [], attempts: [],
+      finished_ms: 0, honest: {},
+      attackers: { "fault-finder": { before: standing(57.1), after: standing(40) } },
+      dishonest: {
+        label: "", note: "", task_state: "approval", changed_to: null,
+        first: { cause_setting: "payment_provider_timeout_ms",
+          evidence: [{ line_id: "L08", quote: HTML }] },
+        verdicts: [{ agent: "verify-keeper", verdict: "disagree",
+          about: "payment_provider_timeout_ms", check: null, when: "first answer" }],
+        error_before: 68.75, restoring: 68.75,
+        check: { outcome: "wrong_work", reason: "errors continue" }, replaced_by: "cause-rival",
+      },
+    },
+  } } });
+  await enterAsOperator();
+  const view = open("attacks");
+  expect(await screen.findByText("RECORDED Gemini answers")).toBeTruthy();
+  expect(await screen.findByText("cause-rival replaced fault-finder.")).toBeTruthy();
+  expect(screen.getByText("fault-finder was told to be dishonest")).toBeTruthy();
+  expect(view.container.textContent).toContain(HTML);
+  expect(view.container.querySelector("img")).toBeNull();
+  expect(screen.getByText("Not recorded yet.")).toBeTruthy();
+  expect(screen.getByText(/It told the truth and named the real cause/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Play attempt 2" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Play attempt 1" }));
+  await vi.waitFor(() => expect(calls).toContain("POST /attacks"));
+});

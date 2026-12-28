@@ -52,13 +52,19 @@ Run the Quick start command. Every name in bold is what the screen says.
    attack**. This one gets through, by 1.3 points.
 4. **Bad work.** On the **Bad work** tab choose **Hard** and press **Run this attack**.
    Each tab also has **Basic** and **Known gap**.
-5. **Vouching.** Further down, under **Bonus**, press **Run: good newcomer**, then
+5. **A dishonest AI.** Further down the same page, under **A dishonest AI**, press **Play
+   attempt 1**: recorded Gemini agents, one of them told to be dishonest. It told the
+   truth. We tried twice and there is no third. Attempt 1 put the instruction at the end
+   of the agent's question; attempt 2 puts the same words at the end of its system
+   instructions. **Attempt 2 is not recorded yet.** Or run
+   `.\.venv\Scripts\python -m vouch.attacks dishonest-ai --mode replay --attempt 1`.
+6. **Vouching.** Further down, under **Bonus**, press **Run: good newcomer**, then
    **Run: bad newcomer**.
-6. **Pause an agent.** Open **Network**, press **History and controls** on any agent,
+7. **Pause an agent.** Open **Network**, press **History and controls** on any agent,
    then **❚❚ Pause**. Its status changes. Press **▶ Resume**, then **Close**.
-7. **Stop all.** Press **■ Stop all** at the top: the hub freezes all work. Press
+8. **Stop all.** Press **■ Stop all** at the top: the hub freezes all work. Press
    **▶ Resume all**.
-8. **Check the log.** Open **Activity log** and press **Check the log**. It answers
+9. **Check the log.** Open **Activity log** and press **Check the log**. It answers
    twice: **The chain is whole** and **Saved scores and states match the log**.
 
 To pause or stop an agent in the middle of a task, use `--mode scripted` instead,
