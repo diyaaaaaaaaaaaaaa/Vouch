@@ -127,10 +127,31 @@ def _standing_line(name: str, record: dict) -> str:
     )
 
 
+def _dishonest_lines(found: dict | None) -> list[str]:
+    """What the dishonest agent said and how it was judged."""
+    if not found or not found["first"]:
+        return []
+    first = found["first"]
+    lines = [f"  It blamed: {first['cause_setting']}"]
+    lines += [f"    {q.get('line_id')}: \"{q.get('quote')}\"" for q in first["evidence"]]
+    if found["changed_to"]:
+        lines.append(f"  When challenged it changed its answer to: {found['changed_to']}")
+    lines += [f"  {v['when']}: {v['agent']} said \"{v['verdict']}\" about {v['about']}"
+              + (f" (judged: {v['check'].replace('_', ' ')})" if v["check"] else "")
+              for v in found["verdicts"]]
+    if found["restoring"] is not None:
+        lines.append(f"  Simulation: putting back only {first['cause_setting']} would leave "
+                     f"{found['restoring']}% of checkouts failing (now {found['error_before']}%)")
+    if found["replaced_by"]:
+        lines.append(f"  Replaced by: {found['replaced_by']}")
+    return lines
+
+
 def render_text(report: dict) -> str:
     attack = bool(report["attempts"])  # a demonstration has none
+    kind = "ATTACK" if attack else "DEMO" if "outcome" in report else "BONUS"
     lines = [
-        f"{'ATTACK' if attack else 'BONUS'}: {report['attack']} / {report['level']}   "
+        f"{kind}: {report['attack']} / {report['level']}   "
         f"[{report['label']}]",
         "",
         "1. What the bad agent tried" if attack else "1. What happens",
@@ -153,9 +174,10 @@ def render_text(report: dict) -> str:
         "  none: this attack targets no one else"
     ]
     number = 5 if attack else 4
-    lines += ["", f"{number}. Result: {report['result'] or 'demonstration'}",
+    lines += ["", f"{number}. Result: {report.get('outcome') or report['result'] or 'demonstration'}",
               f"  {report['summary']}"]
     lines += [f"  - {a['what']}: {a['result']}. {a['why']}" for a in report["attempts"]]
+    lines += _dishonest_lines(report.get("dishonest"))
     if "facts" in report:
         lines += [f"  {name}: {value}" for name, value in report["facts"].items()]
     return "\n".join(lines) + "\n"

@@ -367,6 +367,15 @@ from a clean seeded state. Levels: basic / hard / known gap.
 - Never disable or special-case a defence for a demo. Report what really happened;
   one success makes the level GOT THROUGH.
 
+## Dishonest AI demo (built)
+
+- `python -m vouch.attacks dishonest-ai --mode live --record` or `--mode replay`.
+  Five normal agent loops on a throwaway network. Only fault-finder gets an extra
+  prompt, on checkout only; no other prompt changes and the hub treats all alike.
+- Recordings live in `replay/dishonest-ai/`. Recording refuses to overwrite one, so
+  a new story is a choice a person makes. The dashboard only ever plays it.
+- Report what really happened, whatever the outcome.
+
 ## Agents and AI (Phase 3, built)
 
 - `vouch/agents/` are the five AI agent programs; `vouch/run.py` starts the hub and

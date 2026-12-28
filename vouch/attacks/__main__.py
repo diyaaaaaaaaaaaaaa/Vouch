@@ -1,8 +1,13 @@
-"""python -m vouch.attacks <attack> --level <basic|hard|gap>   or   python -m vouch.attacks all"""
+"""python -m vouch.attacks <attack> --level <basic|hard|gap>   or   python -m vouch.attacks all
+
+python -m vouch.attacks dishonest-ai --mode <live|replay> [--record]
+"""
 
 import argparse
 import sys
 
+from vouch.agents.brain import AiUnavailable
+from vouch.attacks import dishonest_ai
 from vouch.attacks.report import render_text
 from vouch.attacks.runner import (
     ATTACKS,
@@ -16,14 +21,33 @@ from vouch.attacks.runner import (
 )
 
 
+def _dishonest(mode: str, record: bool) -> None:
+    try:
+        report = dishonest_ai.run(mode, record)
+    except AiUnavailable as error:
+        sys.exit(f"Stopped with no result: {error}")
+    save_report(report)
+    print(render_text(report))
+    print(f"Saved to {REPORT_DIR}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m vouch.attacks")
-    parser.add_argument("attack", choices=[*ATTACKS, "all", *BONUS])
+    parser.add_argument("attack", choices=[*ATTACKS, "all", *BONUS, "dishonest-ai"])
     parser.add_argument("--level", choices=[*LEVELS, *BONUS_LEVELS],
                         help="needed unless running all; vouching takes good or bad")
+    parser.add_argument("--mode", choices=("live", "replay"), help="dishonest-ai only")
+    parser.add_argument("--record", action="store_true", help="save live answers for replay")
     args = parser.parse_args()
     # Arrows and quotes would otherwise crash a redirected Windows console.
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.attack == "dishonest-ai":
+        if not args.mode or args.level or (args.record and args.mode != "live"):
+            parser.error("dishonest-ai takes --mode live or replay; only live can --record")
+        _dishonest(args.mode, args.record)
+        return
+    if args.mode or args.record:
+        parser.error("--mode and --record are for dishonest-ai only")
     if args.attack != "all" and not args.level:
         parser.error("choose --level basic, hard or gap (vouching: good or bad)")
     if args.level and args.level not in (BONUS_LEVELS if args.attack in BONUS else LEVELS):
