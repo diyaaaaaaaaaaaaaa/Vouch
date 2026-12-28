@@ -63,6 +63,9 @@ export function Log({ agents }: PageProps) {
               <strong>{ACTIONS[e.action] ?? e.action}</strong> by {who(e.actor)}
               {names.get(e.details.agent_id) && ` about ${names.get(e.details.agent_id)}`}
               <br /><span className="muted">{e.reason}</span>
+              {e.details.repeats > 0 && (
+                <span className="small"> Repeated {e.details.repeats} more {e.details.repeats === 1 ? "time" : "times"}.</span>
+              )}
             </span>
           </li>
         ))}

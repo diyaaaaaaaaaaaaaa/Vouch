@@ -101,6 +101,17 @@ describe("text from agents", () => {
   });
 });
 
+test("a repeated log entry says how often it came again", async () => {
+  hub({
+    "/log?after=-1": {
+      entries: [{ index: 0, time_ms: 0, actor: "hub", action: "refused_action", reason: "bad request",
+        details: { repeats: 4 } }],
+    },
+  });
+  open("log");
+  expect(await screen.findByText(/Repeated 4 more times/)).toBeTruthy();
+});
+
 test.each(["active", "probation", "paused", "quarantined", "revoked"])(
   "the status %s is written as a word", async (status) => {
     hub({ "/agents": { agents: [agent("cause-finder", status)] } });
