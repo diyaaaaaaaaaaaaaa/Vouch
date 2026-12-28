@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS identity_violations (
 CREATE TABLE IF NOT EXISTS reviews (
     job_id TEXT PRIMARY KEY, reviewer_id TEXT, reviewee_id TEXT, skill TEXT,
     value INTEGER, reason TEXT);
+CREATE TABLE IF NOT EXISTS vouches (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, voucher_id TEXT, newcomer_id TEXT, skill TEXT,
+    reason TEXT, state TEXT);
 CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY, task_type TEXT, case_id TEXT, state TEXT, lead_id TEXT,
     probation INTEGER DEFAULT 0, revised INTEGER DEFAULT 0, report TEXT,

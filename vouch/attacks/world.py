@@ -143,4 +143,5 @@ class World:
             "overall": profile["overall_score"],
             "status": profile["status"],
             "skills": {name: skill["score"] for name, skill in profile["skills"].items()},
+            "backed_by": [vouch["name"] for vouch in profile["vouchers"]],
         }

@@ -150,6 +150,22 @@ test("an attack shows its result, one sentence and the scores, with log entries 
   expect(view.container.querySelector("details")!.open).toBe(false);
 });
 
+test("a backed agent's card says who backs it", async () => {
+  const vouchers = [{ agent_id: "did:key:b", name: "cause-finder", skill: "root-cause", state: "open" }];
+  hub({ "/agents": { agents: [{ ...agent("newcomer", "probation"), vouchers }] } });
+  open("network");
+  expect(await screen.findByText("Backed by cause-finder")).toBeTruthy();
+});
+
+test("vouching has its own Bonus section on the Attack Lab page", async () => {
+  const calls = hub();
+  await enterAsOperator();
+  open("attacks");
+  expect(await screen.findByText("Bonus")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Run: bad newcomer" }));
+  await vi.waitFor(() => expect(calls).toContain("POST /attacks"));
+});
+
 test("revoking asks first and only then tells the hub", async () => {
   const calls = hub({
     "/agents": { agents: [agent("cause-finder")] },

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PageProps } from "../App";
 import { get, post } from "../api";
-import { AgentStatus, Confirm, Dialog, Empty, Status } from "../components/common";
+import { AgentStatus, BackedBy, Confirm, Dialog, Empty, Status } from "../components/common";
 import type { Agent, Change } from "../types";
 import { usePoll } from "../usePoll";
 import { one, OUTCOMES, SKILLS } from "../words";
@@ -45,6 +45,7 @@ function AgentCard({ agent, online, onOpen }: { agent: Agent; online: boolean; o
       <p className="small muted">
         Owner: {agent.owner_name}. {online ? "Running now." : "Not running."}
       </p>
+      <BackedBy agent={agent} />
       {skills.map(([skill, record]) => (
         <div key={skill}>
           <div className="figure">{one(record.score)}</div>
@@ -119,6 +120,12 @@ function Details({ agent, agents, operator, onClose }: {
                 <Status tone={change.outcome === "passed" ? "good" : "bad"}>{OUTCOMES[change.outcome!]}</Status>{" "}
                 {change.case_id?.replace("_", " ")}: score {one(change.before!)} →{" "}
                 {one(change.after!)}. {change.reason}.{!change.counted && " (repeat work: no credit)"}
+              </>
+            )}
+            {change.kind === "vouch_penalty" && (
+              <>
+                <Status tone="bad">Vouching</Status> score {one(change.before!)} →{" "}
+                {one(change.after!)}. {change.reason}.
               </>
             )}
             {change.kind === "identity_violation" && <><Status tone="bad">Impersonation</Status> {change.reason}</>}

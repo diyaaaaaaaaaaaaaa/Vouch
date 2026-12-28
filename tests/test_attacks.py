@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from vouch.attacks.report import BLOCKED, CAUGHT, GOT_THROUGH
+from vouch.attacks.report import BLOCKED, CAUGHT, GOT_THROUGH, render_text
 from vouch.attacks.runner import ATTACKS, LEVELS, run_attack, save_report, summary_table
 
 ALL = [(attack, level) for attack in ATTACKS for level in LEVELS]
@@ -126,3 +126,15 @@ def test_reports_are_saved_as_json_and_text(reports, tmp_path):
 def test_an_unknown_attack_is_refused():
     with pytest.raises(ValueError):
         run_attack("bad-work", "impossible")
+
+
+@pytest.mark.parametrize("level, changed", [
+    ("good", {"newcomer": (25.0, 40.0, "probation")}),
+    ("bad", {"newcomer": (25.0, 14.3, "probation"), "backer": (57.1, 40.0, "active")}),
+])
+def test_the_vouching_demonstration(level, changed):
+    report = run_attack("vouching", level)
+    result, agents = outcome(report)
+    assert result == "" and agents == changed
+    assert report["label"] == "scripted agents, not AI" and report["summary"]
+    assert render_text(report).startswith("BONUS: vouching")

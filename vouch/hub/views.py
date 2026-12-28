@@ -7,7 +7,7 @@ from vouch.core.activity_log import verify_log
 from vouch.core.reputation.reviews import review_adjustment
 from vouch.core.reputation.scoring import confidence, overall_score, score_for_skill
 from vouch.core.reputation.standing import JobOutcome, on_probation, status
-from vouch.hub import constants, controls, store, wording
+from vouch.hub import constants, controls, store, vouching, wording
 from vouch.hub.audit import check_records
 from vouch.hub.db import read_log
 from vouch.hub.state import Hub, Refused
@@ -84,7 +84,7 @@ def agent_view(conn: sqlite3.Connection, agent_id: str) -> dict:
         "revoked_by": row["revoked_by"],
         "replaces": row["replaces"],
         "replaced_by": row["replaced_by"],
-        "voucher": None,  # Phase 6
+        "vouchers": vouching.shown_for(conn, store.current_id(conn, agent_id)),
     }
 
 
@@ -197,6 +197,11 @@ def history_view(conn: sqlite3.Connection, agent_id: str) -> list[dict]:
                 "outcome": details["outcome"], "counted": details["counted"],
                 "before": details["score_before"], "after": details["score_after"],
             })
+        elif (entry["action"] == "vouch_end" and details["agent_id"] in ids
+              and details["state"] == "penalised"):
+            changes.append(base | {"kind": "vouch_penalty", "skill": details["skill"],
+                                   "before": details["score_before"],
+                                   "after": details["score_after"]})
         elif entry["action"] == "identity_violation" and details["agent_id"] in ids:
             changes.append(base | {"kind": "identity_violation"})
         elif entry["action"] == "review" and details["review"][2] in ids:

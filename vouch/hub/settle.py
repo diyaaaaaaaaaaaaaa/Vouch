@@ -5,7 +5,7 @@ import sqlite3
 from vouch.core.contracts import CheckOutcome
 from vouch.core.reputation.scoring import score_for_skill
 from vouch.core.reputation.standing import JobOutcome, apply_identity_violation, record_job
-from vouch.hub import controls, steps, store
+from vouch.hub import controls, steps, store, vouching
 from vouch.hub.db import update
 from vouch.hub.state import Hub
 
@@ -46,6 +46,7 @@ def record(
         "score_before": round(before, 4),
         "score_after": round(score_for_skill(worker, step["skill"], reviews, histories), 4),
     })
+    vouching.after_job(hub, conn, worker_id, step["skill"], outcome)
     if worker.quarantined and not was_quarantined:
         controls.set_flags(hub, conn, worker_id, quarantined=1)
         row = store.get_agent(conn, worker_id)
@@ -95,6 +96,7 @@ def punish_identity(hub: Hub, conn: sqlite3.Connection, agent_id: str, reason: s
     )
     controls.set_flags(hub, conn, agent_id, quarantined=1)
     hub.log(conn, "hub", "identity_violation", reason, {"agent_id": agent_id, "skills": skills})
+    vouching.after_identity_abuse(hub, conn, agent_id)
     controls.alert(hub, conn, f"proven identity abuse: {reason}",
                    agent_id=agent_id, owner_id=row["owner_id"])
     steps.release_agent_steps(hub, conn, agent_id, True, False, "quarantined")

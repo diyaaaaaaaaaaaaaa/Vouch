@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PageProps } from "../App";
 import { get } from "../api";
 import { ATTACKS, AttackTabs, LEVELS, Result } from "../components/attacks";
-import { AgentStatus } from "../components/common";
+import { AgentStatus, BackedBy } from "../components/common";
 import type { AttackState } from "../types";
 import { usePoll } from "../usePoll";
 import { one, SKILLS } from "../words";
@@ -49,6 +49,7 @@ export function Landing({ agents }: PageProps) {
                   </p>
                   <div className="figure">{one(agent.overall_score)}</div>
                   <AgentStatus status={agent.status} />
+                  <BackedBy agent={agent} />
                 </div>
               ))}
             </div>

@@ -22,6 +22,12 @@ export function AgentStatus({ status }: { status: string }) {
   return <Status tone={AGENT_TONES[status] ?? "plain"}>{status}</Status>;
 }
 
+/* Who shares this agent's risk. */
+export function BackedBy({ agent }: { agent: Agent }) {
+  const names = [...new Set((agent.vouchers ?? []).map((v) => v.name))];
+  return names.length ? <p className="small">Backed by {names.join(", ")}</p> : null;
+}
+
 /* The short name; the full ID only when asked for. */
 export function Name({ agents, id }: { agents: Agent[]; id: string | null }) {
   const [full, setFull] = useState(false);

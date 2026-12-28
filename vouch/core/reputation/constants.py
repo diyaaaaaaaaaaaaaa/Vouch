@@ -26,3 +26,11 @@ IDENTITY_BAD_PER_SKILL = 2.0
 REVIEW_VALUE_LIMIT = 100  # reviews are whole numbers from -100 to 100
 REVIEW_MAX_ADJUSTMENT = 5
 REVIEW_PRIOR_WEIGHT = 3
+
+# Vouching: a proven agent backs a newcomer and shares the risk.
+VOUCH_MIN_SCORE = 55  # the voucher's score in the skill it vouches for
+VOUCH_MAX_OPEN = 1  # newcomers one agent may be backing at a time
+VOUCHED_PROBATION_PASSES = 1  # instead of PROBATION_PASSES for a backed newcomer
+VOUCH_WINDOW_JOBS = 3  # the newcomer's first jobs that the voucher answers for
+VOUCH_PENALISED_OUTCOMES = ("wrong_work", "invented_evidence")  # late delivery is not one
+VOUCH_BAD = 1.0  # added once to the voucher's "bad" in that skill

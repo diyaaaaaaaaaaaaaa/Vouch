@@ -10,8 +10,16 @@ from itertools import zip_longest
 from vouch.core.result import Result
 
 
+def _end_vouch(vouches: list[list], details: dict) -> None:
+    for row in vouches:
+        if row[1:3] == [details["newcomer_id"], details["skill"]]:
+            row[4] = details["state"]
+
+
 def _logged(entries: list[dict]) -> dict[str, list[list]]:
-    records: dict[str, list[list]] = {"jobs": [], "identity_violations": [], "reviews": []}
+    records: dict[str, list[list]] = {
+        "jobs": [], "identity_violations": [], "reviews": [], "vouches": [],
+    }
     for entry in entries:
         details = entry.get("details", {})
         if entry.get("action") == "check" and "job" in details:
@@ -22,6 +30,10 @@ def _logged(entries: list[dict]) -> dict[str, list[list]]:
             ]
         elif entry.get("action") == "review" and "review" in details:
             records["reviews"].append(details["review"])
+        elif entry.get("action") == "vouch" and "vouch" in details:
+            records["vouches"].append([*details["vouch"], "open"])
+        elif entry.get("action") == "vouch_end":
+            _end_vouch(records["vouches"], details)
     return records
 
 
@@ -29,6 +41,7 @@ QUERIES = {
     "jobs": "SELECT job_id, agent_id, skill, case_id, outcome, counted FROM jobs ORDER BY seq",
     "identity_violations": "SELECT agent_id, skill FROM identity_violations ORDER BY seq",
     "reviews": "SELECT job_id, reviewer_id, reviewee_id, skill, value, reason FROM reviews ORDER BY rowid",
+    "vouches": "SELECT voucher_id, newcomer_id, skill, reason, state FROM vouches ORDER BY seq",
 }
 
 

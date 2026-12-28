@@ -16,6 +16,10 @@ from vouch.hub.state import Refused
 
 ATTACKS = ("impersonation", "fake-reviews", "bad-work")
 LEVELS = ("basic", "hard", "gap")
+# Every (attack, level) that may run, including the vouching demonstration.
+RUNS = tuple((a, level) for a in ATTACKS for level in LEVELS) + (
+    ("vouching", "good"), ("vouching", "bad"),
+)
 TIMEOUT_SECONDS = 180
 
 
@@ -27,7 +31,7 @@ class AttackRunner:
         self._lock = threading.Lock()
 
     def start(self, attack: object, level: object) -> None:
-        if attack not in ATTACKS or level not in LEVELS:
+        if (attack, level) not in RUNS:
             raise Refused("unknown attack or level", 400)
         with self._lock:
             if self.running:
@@ -48,11 +52,10 @@ class AttackRunner:
 
     def state(self) -> dict:
         results = {}
-        for attack in ATTACKS:
-            for level in LEVELS:
-                path = self.report_dir / f"{attack}-{level}.json"
-                if path.exists():
-                    report = json.loads(path.read_text(encoding="utf-8"))
-                    report["finished_ms"] = int(path.stat().st_mtime * 1000)
-                    results[f"{attack}/{level}"] = report
+        for attack, level in RUNS:
+            path = self.report_dir / f"{attack}-{level}.json"
+            if path.exists():
+                report = json.loads(path.read_text(encoding="utf-8"))
+                report["finished_ms"] = int(path.stat().st_mtime * 1000)
+                results[f"{attack}/{level}"] = report
         return {"running": self.running, "error": self.error, "results": results}

@@ -3,7 +3,7 @@
 import sqlite3
 
 from vouch.core.identity.messages import is_delivered_by, verify_message
-from vouch.hub import constants, controls, sessions, settle, steps, tasks
+from vouch.hub import constants, controls, sessions, settle, steps, tasks, vouching
 from vouch.hub.db import SqlNonceStore
 from vouch.hub.state import Hub, Refused, Reply
 
@@ -35,6 +35,8 @@ def _dispatch(hub: Hub, conn: sqlite3.Connection, agent: sqlite3.Row, message: d
             tasks.note_reused(hub, conn, agent, body)
         case "give_up":
             tasks.give_up(hub, conn, agent, body)
+        case "vouch":
+            vouching.give(hub, conn, agent, body)
         case "review":
             return tasks.review(hub, conn, agent, body)
         case _:

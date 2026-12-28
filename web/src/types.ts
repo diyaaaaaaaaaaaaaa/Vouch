@@ -15,6 +15,7 @@ export type Agent = {
   skills: Record<string, SkillRecord>;
   reviews_received: Review[];
   paused_by: string | null;
+  vouchers?: { agent_id: string; name: string; skill: string; state: string }[];
 };
 
 export type TaskRow = { task_id: string; state: string; probation: boolean; mode: string | null };
@@ -70,7 +71,9 @@ export type Change = {
 
 export type Alert = { seq: number; agent_id: string | null; text: string; at_ms: number; count: number };
 
-export type Standing = { overall: number; status: string; skills: Record<string, number> };
+export type Standing = {
+  overall: number; status: string; skills: Record<string, number>; backed_by?: string[];
+};
 
 export type AttackReport = {
   attack: string; level: string; label: string; tried: string; result: string;

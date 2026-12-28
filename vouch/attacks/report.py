@@ -12,7 +12,8 @@ SEVERITY = (BLOCKED, CAUGHT, GOT_THROUGH)
 SHOWN = {
     "identity_violation", "check", "alert", "refused_action", "refused_message",
     "refused_request", "revision", "retry", "choose_top_ranked", "choose_not_top_ranked",
-    "review", "pause", "resume", "revoke", "replace_key", "register", "report",
+    "review", "pause", "resume", "revoke", "replace_key", "register", "report", "vouch",
+    "vouch_end",
 }
 
 
@@ -41,12 +42,15 @@ SUMMARIES = {
 
 
 class Report:
-    def __init__(self, world: World, attack: str, level: str, tried: str) -> None:
+    def __init__(
+        self, world: World, attack: str, level: str, tried: str,
+        label: str = "scripted attacker, not AI",
+    ) -> None:
         self.world = world
         self.data = {
             "attack": attack,
             "level": level,
-            "label": "scripted attacker, not AI",
+            "label": label,
             "tried": tried,
             "steps": [],
             "attempts": [],
@@ -90,9 +94,16 @@ class Report:
         """Extra facts for this attack, such as points gained."""
         self.data.setdefault("facts", {})[name] = value
 
+    def summarise(self, sentence: str) -> None:
+        """For a demo with no attempts, so there is no verdict to sum up."""
+        self.data["summary"] = sentence
+
     def finish(self) -> dict:
         for group, client, world in self._watched:
             self.data[group][world.name(client)]["after"] = world.standing(client)
+        if not self.data["attempts"]:
+            self.data.update(result="", reason="")
+            return self.data
         # The worst attempt decides, so one success is never hidden by other failures.
         worst = max((a["result"] for a in self.data["attempts"]), key=SEVERITY.index)
         self.data["result"] = worst
@@ -117,10 +128,12 @@ def _standing_line(name: str, record: dict) -> str:
 
 
 def render_text(report: dict) -> str:
+    attack = bool(report["attempts"])  # a demonstration has none
     lines = [
-        f"ATTACK: {report['attack']} / {report['level']}   [{report['label']}]",
+        f"{'ATTACK' if attack else 'BONUS'}: {report['attack']} / {report['level']}   "
+        f"[{report['label']}]",
         "",
-        "1. What the bad agent tried",
+        "1. What the bad agent tried" if attack else "1. What happens",
         f"  {report['tried']}",
         "",
         "2. How the network responded (#n is the activity log entry)",
@@ -129,15 +142,19 @@ def render_text(report: dict) -> str:
         lines.append(f"  {number}. {step['what']}")
         lines.append(f"     → {step['response']}")
         lines += [f"       #{entry['entry']} {entry['text']}" for entry in step["log"]]
-    lines += ["", "3. Bad agents, before and after"]
-    lines += [_standing_line(name, r) for name, r in report["attackers"].items()] or [
-        "  none has an account of its own: the thief acted as the victim"
-    ]
-    lines += ["", "4. Victim or honest agents, before and after"]
+    if attack:
+        lines += ["", "3. Bad agents, before and after"]
+        lines += [_standing_line(name, r) for name, r in report["attackers"].items()] or [
+            "  none has an account of its own: the thief acted as the victim"
+        ]
+    lines += ["", "4. Victim or honest agents, before and after" if attack
+              else "3. Agents, before and after"]
     lines += [_standing_line(name, r) for name, r in report["honest"].items()] or [
         "  none: this attack targets no one else"
     ]
-    lines += ["", f"5. Result: {report['result']}", f"  {report['summary']}"]
+    number = 5 if attack else 4
+    lines += ["", f"{number}. Result: {report['result'] or 'demonstration'}",
+              f"  {report['summary']}"]
     lines += [f"  - {a['what']}: {a['result']}. {a['why']}" for a in report["attempts"]]
     if "facts" in report:
         lines += [f"  {name}: {value}" for name, value in report["facts"].items()]

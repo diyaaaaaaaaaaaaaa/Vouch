@@ -3,6 +3,7 @@
 import json
 import sqlite3
 
+from vouch.core.reputation import vouching
 from vouch.core.reputation.reviews import Review
 from vouch.core.reputation.standing import History, Job, JobOutcome
 
@@ -46,7 +47,17 @@ def load_history(conn: sqlite3.Connection, row: sqlite3.Row) -> History:
     violations = conn.execute(
         f"SELECT skill FROM identity_violations WHERE agent_id IN ({marks}) ORDER BY seq", ids
     )
+    backed = conn.execute(
+        f"SELECT skill FROM vouches WHERE newcomer_id IN ({marks}) AND state != ?",
+        (*ids, vouching.PENALISED),
+    )
+    paid_for = conn.execute(
+        f"SELECT skill FROM vouches WHERE voucher_id IN ({marks}) AND state = ?",
+        (*ids, vouching.PENALISED),
+    )
     return History(
+        backed_skills=[v["skill"] for v in backed],
+        vouch_penalties=[v["skill"] for v in paid_for],
         agent_id=row["agent_id"],
         owner_id=row["owner_id"],
         jobs=[

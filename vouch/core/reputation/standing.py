@@ -43,6 +43,10 @@ class History:
     revoked: bool = False
     # Jobs before this position were forgiven when the operator released the agent.
     quarantine_from: int = 0
+    # Skills where another agent vouches for this one, so probation is shorter.
+    backed_skills: list[str] = field(default_factory=list)
+    # One entry per skill for each time a newcomer this agent backed let it down.
+    vouch_penalties: list[str] = field(default_factory=list)
 
 
 def counted_passes(history: History, skill: str | None = None) -> int:
@@ -74,7 +78,10 @@ def is_proven(history: History) -> bool:
 
 def on_probation(history: History, skill: str) -> bool:
     """Use this, not status, to decide which work an agent may take."""
-    return counted_passes(history, skill) < constants.PROBATION_PASSES
+    needed = constants.PROBATION_PASSES
+    if skill in history.backed_skills:  # backing shortens probation; it adds no points
+        needed = constants.VOUCHED_PROBATION_PASSES
+    return counted_passes(history, skill) < needed
 
 
 def pass_counts(

@@ -169,6 +169,19 @@ class Words:
         because = f"because: {quoted(said)}" if said else "without giving a reason"
         return f"{actor} gave {self.name(reviewee)} {value:+d} {because}."
 
+    def _vouch(self, actor, about, reason, details):
+        role = self.roles[details["skill"]]
+        return (f"{actor} vouched for {about} as {role}, and will lose points if its early "
+                f"work is rejected, because: {quoted(reason)}.")
+
+    def _vouch_end(self, actor, about, reason, details):
+        newcomer = self.name(details["newcomer_id"])
+        if details["state"] == "penalised":
+            before, after = score(details["score_before"]), score(details["score_after"])
+            return (f"{about} lost points for vouching for {newcomer}, because {reason}. "
+                    f"Score {before} → {after}.")
+        return f"{about}'s vouch for {newcomer} ended at no cost, because {reason}."
+
     def _report(self, actor, about, reason, details):
         work = self.work(details["task_id"])
         return f"{actor} wrote the final report on {work}, ready for a person to decide."

@@ -27,6 +27,7 @@ def good_and_bad(history: History, skill: str) -> tuple[float, float]:
     good = sum(1 for job in counted if job.outcome is JobOutcome.PASSED)
     bad = sum(constants.SCORE_BAD.get(job.outcome.value, 0) for job in counted)
     bad += history.identity_violations.count(skill) * constants.IDENTITY_BAD_PER_SKILL
+    bad += history.vouch_penalties.count(skill) * constants.VOUCH_BAD
     return good, bad
 
 

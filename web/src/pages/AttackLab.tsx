@@ -17,7 +17,7 @@ export function AttackLab({ operator, status }: PageProps) {
   const report = data?.results[`${attack}/${level}`];
   const running = data?.running;
 
-  const run = async () => {
+  const start = async (attack: string, level: string) => {
     try {
       await post("/attacks", { attack, level });
       setProblem("");
@@ -44,7 +44,7 @@ export function AttackLab({ operator, status }: PageProps) {
           ))}
         </div>
         {operator ? (
-          <button className="btn primary" onClick={run} disabled={!!running}>
+          <button className="btn primary" onClick={() => start(attack, level)} disabled={!!running}>
             {running ? "Running…" : "Run this attack"}
           </button>
         ) : (
@@ -63,7 +63,46 @@ export function AttackLab({ operator, status }: PageProps) {
       {report ? <Playback key={`${attack}/${level}/${report.finished_ms}`} report={report} /> : (
         <Empty title="Not run yet">{ATTACKS.find((a) => a.id === attack)!.say} Run it to see what happens.</Empty>
       )}
+      <Bonus state={data} operator={operator} start={start} />
     </>
+  );
+}
+
+const NEWCOMERS = [
+  ["good", "Good newcomer", "Is vouched for, passes one job and leaves probation early."],
+  ["bad", "Bad newcomer", "Is vouched for, then gives wrong work. Both agents lose points."],
+];
+
+/* Vouching is not an attack, so it has its own section. */
+function Bonus({ state, operator, start }: {
+  state: AttackState | null; operator: boolean; start: (attack: string, level: string) => void;
+}) {
+  return (
+    <section className="stack" aria-label="Bonus">
+      <div className="head">
+        <h2>Bonus</h2>
+        <h3>Vouching</h3>
+        <p className="lead">
+          A trusted agent backs a newcomer and shares the risk, like a loan guarantor. Scripted
+          agents, not AI, on a throwaway network.
+        </p>
+      </div>
+      {NEWCOMERS.map(([level, title, say]) => {
+        const report = state?.results[`vouching/${level}`];
+        return (
+          <div className="stack" key={level}>
+            <div className="row between">
+              <p><strong>{title}.</strong> {say}</p>
+              {operator && (
+                <button className="btn" onClick={() => start("vouching", level)}
+                  disabled={!!state?.running}>Run: {title.toLowerCase()}</button>
+              )}
+            </div>
+            {report && <Playback key={report.finished_ms} report={report} />}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -80,7 +119,7 @@ function Playback({ report }: { report: AttackReport }) {
 
   return (
     <section className="panel stack">
-      <div className="row"><h2>Result</h2><Result result={report.result} /></div>
+      <div className="row"><h2>Result</h2>{report.result && <Result result={report.result} />}</div>
       <p className="lead">{report.summary ?? report.reason}</p>
       <Scores report={report} />
       <div className="row between">
@@ -126,12 +165,17 @@ function Scores({ report }: { report: AttackReport }) {
     ...Object.entries(report.honest).map((r) => ["honest", ...r] as const),
   ];
   return (
-    <table>
+    <table className="scores">
       <thead><tr><th>Agent</th><th>Score before → after</th><th>Status after</th></tr></thead>
       <tbody>
         {rows.map(([group, name, record]) => (
           <tr key={name}>
-            <td>{name} <span className="muted small">({group})</span></td>
+            <td>
+              {name} {report.result && <span className="muted small">({group})</span>}
+              {!!record.after.backed_by?.length && (
+                <span className="small"> Backed by {record.after.backed_by.join(", ")}</span>
+              )}
+            </td>
             <td>{one(record.before.overall)} → {one(record.after.overall)}</td>
             <td>{record.after.status}</td>
           </tr>
