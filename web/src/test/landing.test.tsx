@@ -49,17 +49,17 @@ describe("the landing page", () => {
     hub();
     const view = open();
     expect(await screen.findByText(/agents appear here once the network is running/)).toBeTruthy();
-    expect(screen.getByText("No agents to circle yet.")).toBeTruthy();
+    expect(screen.getByText("No agents connected yet.")).toBeTruthy();
     expect(screen.getByText("No reviews yet. Start a task to see the first one.")).toBeTruthy();
-    expect(screen.getAllByText("Not run yet")).toHaveLength(4);
-    expect(view.container.querySelectorAll(".lp-review, .lp-fan")).toHaveLength(0);
+    expect(screen.getAllByText("Not run here yet. Try it.")).toHaveLength(4);
+    expect(view.container.querySelectorAll(".lp-review, .lp-agent")).toHaveLength(0);
   });
 
   test("with a stopped hub the totals show dashes, not zeroes", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("no connection"); }));
     const view = open();
     expect(await screen.findByText(/The hub is not answering/)).toBeTruthy();
-    const totals = [...view.container.querySelectorAll(".lp-bar dd")].map((d) => d.textContent);
+    const totals = [...view.container.querySelectorAll(".lp-totals dd")].map((d) => d.textContent);
     expect(totals).toEqual(["–", "–", "–"]);
   });
 
@@ -75,31 +75,24 @@ describe("the landing page", () => {
     const view = open();
     expect(await screen.findByText("1 of 2 levels run got through")).toBeTruthy();
     await vi.waitFor(() => expect(
-      [...view.container.querySelectorAll(".lp-bar dd")].map((d) => d.textContent),
+      [...view.container.querySelectorAll(".lp-totals dd")].map((d) => d.textContent),
     ).toEqual(["1", "2", "3"]));
   });
 
-  test("very long names are kept inside their cards and shown once", async () => {
+  test("very long names are clamped in their rows and shown once", async () => {
     hub({ "/agents": { agents: [agent(LONG, 1)] } });
     const view = open();
     expect(await screen.findAllByTitle(LONG)).toBeTruthy();
-    expect(view.container.querySelectorAll(".lp-fan")).toHaveLength(1);
+    expect(view.container.querySelectorAll(".lp-agent")).toHaveLength(1);
     expect(view.container.querySelectorAll(".lp-review")).toHaveLength(1);
     expect(css).toContain("-webkit-line-clamp: 2");
   });
 
-  test("reviews drift only from four, and are never copied", async () => {
-    hub({ "/agents": { agents: [agent("cause-finder", 3)] } });
-    const few = open();
-    await screen.findByText("Written by AI agents, not people");
-    expect(few.container.querySelector(".lp-drift")).toBeNull();
-    cleanup();
-
+  test("every review is shown once", async () => {
     hub({ "/agents": { agents: [agent("cause-finder", 4)] } });
-    const many = open();
+    const view = open();
     await screen.findByText("Written by AI agents, not people");
-    expect(many.container.querySelector(".lp-drift")).toBeTruthy();
-    expect(many.container.querySelectorAll(".lp-review")).toHaveLength(4);
+    expect(view.container.querySelectorAll(".lp-review")).toHaveLength(4);
   });
 
   test("scripted reviews are not called AI", async () => {
@@ -123,26 +116,16 @@ describe("the landing page", () => {
     expect(document.activeElement).toBe(second);
   });
 
-  test("movement pauses when the tab is hidden", () => {
+  test("the sections come in the agreed order", () => {
     hub();
     const view = open();
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
-    expect(view.container.querySelector(".lp-paused")).toBeTruthy();
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    const labels = [...view.container.querySelectorAll(".lp-label")].map((label) => label.textContent);
+    expect(labels).toEqual(["01 Identity and proof", "02 How it works", "03 The hub", "04 One task",
+      "05 Attacks", "06 Reviews", "07 Known gaps"]);
   });
 
-  test("with reduced motion everything is shown and nothing advances by itself", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toContain(".lp-section > * { opacity: 1; transform: none; }");
-    expect(reduced).toContain(".lp-progress { display: none; }");
-    expect(reduced).toContain("flex-wrap: wrap");
-  });
-
-  test("animations only change position, opacity and stacking", () => {
-    const frames = [...css.matchAll(/@keyframes[^{]+\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)].map((m) => m[1]);
-    expect(frames.length).toBeGreaterThan(3);
-    const used = [...frames.join(" ").matchAll(/([\w-]+):\s/g)].map((m) => m[1]);
-    expect(used.filter((p) => !["transform", "opacity", "z-index"].includes(p))).toEqual([]);
+  test("nothing moves, glows or is rounded", () => {
+    expect(css).not.toMatch(/animation|@keyframes|transition|(?<!text-)transform:|gradient|shadow|blur|text-align: center/);
+    expect([...css.matchAll(/border-radius: ([^;]+);/g)].filter((m) => m[1] !== "0")).toEqual([]);
   });
 });

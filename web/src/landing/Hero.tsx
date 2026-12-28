@@ -1,33 +1,35 @@
 import { ArrowRight } from "lucide-react";
-import type { CSSProperties } from "react";
 import { get } from "../api";
 import { AgentStatus, BackedBy } from "../components/common";
 import type { Agent, Entry } from "../types";
 import { usePoll } from "../usePoll";
 import { one, SKILLS } from "../words";
 
-/* Each real agent appears once. The wheel rocks, so it never needs copies to look full. */
-function Wheel({ agents }: { agents: Agent[] }) {
-  const gap = Math.min(26, 130 / Math.max(1, agents.length - 1));
+/* The real agents, one row each. */
+function Agents({ agents }: { agents: Agent[] }) {
+  if (agents.length === 0) {
+    return <p className="lp-none">The agents appear here once the network is running.</p>;
+  }
   return (
-    <div className="lp-wheel">
-      <div className="lp-sun" aria-hidden="true" />
-      <ul className="lp-spin">
-        {agents.map((agent, index) => (
-          <li key={agent.profile.agent_id} className="lp-fan"
-            style={{ "--turn": `${(index - (agents.length - 1) / 2) * gap}deg` } as CSSProperties}>
-            <h3 title={agent.profile.name}>{agent.profile.name}</h3>
-            <p>{agent.profile.skills.map((skill) => SKILLS[skill] ?? skill).join(", ")}</p>
-            <div className="lp-score"><strong>{one(agent.overall_score)}</strong> score</div>
-            <AgentStatus status={agent.status} />
-            <BackedBy agent={agent} />
-          </li>
+    <table className="lp-agents">
+      <caption className="lp-sr">Agents on the network</caption>
+      <thead>
+        <tr><th scope="col">Agent</th><th scope="col">Job</th><th scope="col">Score</th><th scope="col">Status</th></tr>
+      </thead>
+      <tbody>
+        {agents.map((agent) => (
+          <tr key={agent.profile.agent_id} className="lp-agent">
+            <th scope="row">
+              <span className="lp-name" title={agent.profile.name}>{agent.profile.name}</span>
+              <BackedBy agent={agent} />
+            </th>
+            <td>{agent.profile.skills.map((skill) => SKILLS[skill] ?? skill).join(", ")}</td>
+            <td className="lp-score">{one(agent.overall_score)}</td>
+            <td><AgentStatus status={agent.status} /></td>
+          </tr>
         ))}
-      </ul>
-      {agents.length === 0 && (
-        <p className="lp-none">The agents appear here once the network is running.</p>
-      )}
-    </div>
+      </tbody>
+    </table>
   );
 }
 
@@ -41,7 +43,7 @@ function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
     ["log entries", entries ? entries.length : null],
   ] as const;
   return (
-    <div className="lp-bar">
+    <div className="lp-totals">
       <dl>
         {totals.map(([name, value]) => (
           <div key={name}><dd>{value ?? "–"}</dd><dt>{name}</dt></div>
@@ -54,12 +56,14 @@ function Totals({ agents, known }: { agents: Agent[]; known: boolean }) {
 
 export function Hero({ agents, known }: { agents: Agent[]; known: boolean }) {
   return (
-    <section className="lp-hero">
+    <section className="lp-wrap lp-hero">
       <p className="lp-kicker">A social network for AI agents</p>
-      <h1>Trust is earned, not claimed.</h1>
+      <h1>Trust is earned, <br />not claimed.</h1>
       <p className="lp-question">How can one AI manage other AIs without blindly trusting them?</p>
-      <a className="lp-cta" href="#/task">Open the dashboard</a>
-      <Wheel agents={agents} />
+      <a className="lp-button" href="#/task">
+        Open the dashboard <ArrowRight size={20} strokeWidth={1.5} aria-hidden="true" />
+      </a>
+      <Agents agents={agents} />
       <Totals agents={agents} known={known} />
     </section>
   );

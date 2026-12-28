@@ -1,15 +1,11 @@
 import type { ReactNode } from "react";
-import { useSeen } from "./hooks";
 
-/* A page section that fades up the first time it is seen. */
-export function Section({ id, className = "", label, children }: {
-  id?: string; className?: string; label?: string; children: ReactNode;
-}) {
-  const { ref, seen } = useSeen();
+/* One band of the grid: a small numbered label in columns 1-3, content in 4-12. */
+export function Section({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
   return (
-    <section ref={ref} id={id} tabIndex={id ? -1 : undefined} aria-label={label}
-      className={`lp-section ${className} ${seen ? "lp-seen" : ""}`}>
-      {children}
+    <section id={id} tabIndex={id ? -1 : undefined} className="lp-wrap lp-grid lp-section">
+      <p className="lp-label">{label}</p>
+      <div className="lp-content">{children}</div>
     </section>
   );
 }

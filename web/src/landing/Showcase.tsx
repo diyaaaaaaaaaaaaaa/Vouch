@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
-import { lessMotion } from "./hooks";
 import { Section } from "./Section";
 import { RECORDED, SHOTS } from "./shots";
 
@@ -17,16 +16,14 @@ export function Showcase() {
   const move = (by: number) => {
     const list = row.current;
     const panel = list?.firstElementChild as HTMLElement | null;
-    if (list && panel) {
-      list.scrollBy?.({ left: by * (panel.offsetWidth + 24), behavior: lessMotion() ? "auto" : "smooth" });
-    }
+    if (list && panel) list.scrollBy?.({ left: by * (panel.offsetWidth + 24) });
   };
   return (
-    <Section className="lp-showcase">
+    <Section label="04 One task">
       <h2 className="lp-h-section">Watch one problem <span className="lp-hl">get solved.</span></h2>
       <ul ref={row} className="lp-panels" tabIndex={0} aria-label="Steps of one task, scroll sideways">
         {PANELS.map((panel) => (
-          <li key={panel.title} className="lp-panel">
+          <li key={panel.title}>
             <img src={panel.shot.src} alt={panel.shot.alt} />
             <h3>{panel.title}</h3>
             <p>{panel.say} <span className="lp-muted">{RECORDED}.</span></p>

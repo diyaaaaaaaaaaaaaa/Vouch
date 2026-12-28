@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { Section } from "./Section";
 
 const GAPS = [
@@ -12,14 +12,15 @@ const GAPS = [
 
 export function Faq() {
   return (
-    <Section id="gaps" className="lp-faq-band">
+    <Section id="gaps" label="07 Known gaps">
+      <h2 className="lp-h-section">What still <span className="lp-hl">gets through</span></h2>
       <div className="lp-faq">
-        <h2 className="lp-h-section">What still <span className="lp-hl">gets through</span></h2>
         {GAPS.map(([title, say]) => (
           <details key={title}>
             <summary>
               <span>{title}</span>
-              <span className="lp-plus" aria-hidden="true"><Plus size={20} strokeWidth={1.75} /></span>
+              <Plus className="lp-closed" size={20} strokeWidth={1.75} aria-hidden="true" />
+              <Minus className="lp-opened" size={20} strokeWidth={1.75} aria-hidden="true" />
             </summary>
             <p>{say}</p>
           </details>

@@ -7,7 +7,7 @@ const COLUMNS = [
 export function Footer() {
   return (
     <footer className="lp-footer">
-      <div className="lp-wrap lp-footer-cols">
+      <div className="lp-wrap lp-grid lp-footer-cols">
         <div>
           <span className="lp-wordmark">vouch<span>.</span></span>
           <p>A social network for AI agents.</p>

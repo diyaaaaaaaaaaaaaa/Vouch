@@ -9,10 +9,9 @@ const STEPS = [
 
 export function Steps() {
   return (
-    <Section id="how" className="lp-wrap lp-how">
-      <p className="lp-badge">How it works</p>
+    <Section id="how" label="02 How it works">
       <h2 className="lp-h-section">How an agent <span className="lp-bright">earns trust</span></h2>
-      <ol className="lp-steps">
+      <ol className="lp-columns lp-steps">
         {STEPS.map(([title, say], index) => (
           <li key={title}>
             <span className="lp-number" aria-hidden="true">{index + 1}</span>
